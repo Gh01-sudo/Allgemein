@@ -82,7 +82,10 @@ button{font:inherit;color:inherit}
 @media (min-width:1101px){.stage-r{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);max-height:calc(100vh - 16px);overflow-y:auto;scrollbar-width:thin}}
 @media (max-width:1100px){.stage{grid-template-columns:minmax(0,1fr)}}
 .bikebox{position:relative;background:radial-gradient(1200px 500px at 60% 30%,var(--accent-soft),transparent 70%),var(--bg2);border:1px solid var(--line);border-radius:14px;overflow:hidden;min-width:0}
-.bikebox #bike{display:block;width:100%;height:auto;aspect-ratio:2220/1400}
+.bikebox #bike{display:block;width:100%;height:auto;aspect-ratio:2220/1400;position:relative;z-index:1}
+#bike text{paint-order:stroke fill;stroke:var(--bg2);stroke-width:9px;stroke-linejoin:round}
+.hud>div:first-child{background:color-mix(in srgb,var(--bg2) 74%,transparent);border-radius:10px;padding:6px 10px;margin:-6px -10px;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+@media (max-width:1400px){.gchip{padding:2px 7px;font-size:.68rem;gap:4px}.grpbar{gap:4px}.ring,.ring svg{width:40px;height:40px}.top{gap:6px 12px}}
 #bike.xray .body{fill:var(--xray)!important;stroke:var(--xray-line)!important;stroke-dasharray:3 6}
 .bikebox.big{position:fixed;z-index:40;top:calc(env(safe-area-inset-top,0px) + 10px);bottom:calc(env(safe-area-inset-bottom,0px) + 10px);left:max(10px,env(safe-area-inset-left,0px));right:max(10px,env(safe-area-inset-right,0px));overflow:auto;box-shadow:0 20px 80px rgba(0,0,0,.45)}
 .bikebox.big #bike{max-height:calc(100vh - 330px)!important}
@@ -542,7 +545,7 @@ footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);font-si
       </div>
     </div>
     <div class="card">
-      <div class="card-h"><h3>Frequenzgang vom Prüfstand</h3><div class="legend"><span><i style="background:var(--accent)"></i>Aufbau</span><span><i style="background:var(--front)"></i>vorn</span><span><i style="background:var(--rear)"></i>hinten</span><span><i class="dash"></i><span id="frCmp">Vorher</span></span></div></div>
+      <div class="card-h"><h3>Frequenzgang vom Prüfstand</h3><div class="legend"><span><i style="background:var(--fg)"></i>Aufbau</span><span><i style="background:var(--front)"></i>vorn</span><span><i style="background:var(--rear)"></i>hinten</span><span><i class="dash"></i><span id="frCmp">Vorher</span></span></div></div>
       <div class="frq">
         <div><details class="xp"><summary>Was zeigt das?</summary><div>Auf dem Prüfstand stehen beide Räder auf Hydraulikstempeln, die mit langsam steigender Frequenz schwingen. <b>Aufbau</b>: Bei 1,5–3 Hz schwingt die ganze Maschine in Resonanz; die Überhöhung zeigt, wie viel stärker sich der Rahmen bewegt als der Stempel. Mehr Dämpfung senkt diesen Gipfel, macht aber die Isolation darüber schlechter. <b>Radspringen</b>: Bei 12–25 Hz schwingt das Rad auf dem Reifen; eine hohe Radlastschwankung dort heißt weniger Grip auf welliger Fahrbahn. Weniger High-Speed-Druckstufe oder weniger Luftdruck senken sie.</div></details><canvas class="cv" id="frCv" height="230" aria-label="Frequenzgang aus dem Sinus-Sweep: Übertragung Hub und Nicken, Radlastschwankung"></canvas><p class="note" id="frNote"></p></div>
         <div class="frs" id="frStats"></div>
@@ -1457,7 +1460,7 @@ function buildSvg() {
   G_.patchR = el('path', { stroke: 'var(--fg)', 'stroke-width': 10, 'stroke-linecap': 'round', fill: 'none', opacity: .55 });
   G_.lane = el('path', { stroke: 'var(--lane)', 'stroke-width': 10, 'stroke-dasharray': '600 400', fill: 'none' });
   G_.rigG = el('g', { style: 'display:none' });
-  G_.rigP = [0, 1].map(() => { const g = el('g', {}, G_.rigG); return { g, base: el('rect', { x: -150, width: 300, y: 120, height: 300, rx: 10, fill: 'var(--panel2)', stroke: 'var(--line2)', 'stroke-width': 4 }, g), rod: el('rect', { x: -45, width: 90, rx: 8, fill: 'var(--metal)' }, g), plate: el('rect', { x: -270, width: 540, height: 46, rx: 8, fill: 'var(--panel2)', stroke: 'var(--accent)', 'stroke-width': 6 }, g) }; });
+  G_.rigP = [0, 1].map(() => { const g = el('g', {}, G_.rigG); return { g, base: el('rect', { x: -150, width: 300, y: 75, height: 22, rx: 10, fill: 'var(--panel2)', stroke: 'var(--line2)', 'stroke-width': 4 }, g), rod: el('rect', { x: -45, width: 90, rx: 8, fill: 'var(--metal)' }, g), plate: el('rect', { x: -270, width: 540, height: 46, rx: 8, fill: 'var(--panel2)', stroke: 'var(--accent)', 'stroke-width': 6 }, g) }; });
   G_.shadow = el('ellipse', { rx: 900, ry: 34, fill: 'url(#gShadow)' });
   G_.axisLine = el('path', { stroke: 'var(--accent)', 'stroke-width': 3, 'stroke-dasharray': '18 12', fill: 'none', opacity: .8 });
   G_.trailSeg = el('path', { stroke: 'var(--warn)', 'stroke-width': 9, fill: 'none', 'stroke-linecap': 'round' });
@@ -1546,7 +1549,7 @@ function drawBike(st) {
   G_.lane.setAttribute('d', 'M-2400,28L4000,28'); G_.lane.setAttribute('stroke-dashoffset', (dist % 1000).toFixed(0));
   // Prüfstand: Stempel unter den Rädern statt Straße
   G_.rigG.style.display = st.rig ? '' : 'none'; G_.lane.style.display = G_.posts.style.display = st.rig ? 'none' : '';
-  if (st.rig) [[p.axF.x, st.rig.gF], [p.axR.x, st.rig.gR]].forEach(([x, g], k) => { const q = G_.rigP[k]; q.g.setAttribute('transform', `translate(${x.toFixed(1)},0)`); q.plate.setAttribute('y', (-g).toFixed(1)); q.rod.setAttribute('y', (-g + 40).toFixed(1)); q.rod.setAttribute('height', Math.max(0, 140 + g).toFixed(1)); });
+  if (st.rig) [[p.axF.x, st.rig.gF], [p.axR.x, st.rig.gR]].forEach(([x, g], k) => { const q = G_.rigP[k]; q.g.setAttribute('transform', `translate(${x.toFixed(1)},0)`); q.plate.setAttribute('y', (-g).toFixed(1)); q.plate.setAttribute('height', 30); q.rod.setAttribute('y', (-g + 30).toFixed(1)); q.rod.setAttribute('height', Math.max(0, 45 + g).toFixed(1)); });
   const sp = 900, off = (dist * 0.45) % sp;
   [...G_.posts.children].forEach((g, i) => g.setAttribute('transform', `translate(${(-400 + i * sp - off + sp).toFixed(0)},0) scale(.75)`));
   G_.shadow.setAttribute('cx', (p.wb / 2).toFixed(0)); G_.shadow.setAttribute('cy', 8);
@@ -1651,8 +1654,8 @@ function drawBike(st) {
   G_.loadF.setAttribute('d', line({ x: ax.x + 330, y: 40 + lf }, { x: ax.x + 330, y: 40 }));
   G_.loadR.setAttribute('d', line({ x: -300, y: 40 + lr }, { x: -300, y: 40 }));
   const tx = (e, p, s) => { e.setAttribute('x', p.x.toFixed(0)); e.setAttribute('y', (-p.y).toFixed(0)); e.textContent = s; };
-  tx(G_.tRake, { x: A.x + 30, y: A.y + 10 }, `${fmt(p.rake, 2)}°`);
-  tx(G_.tTrail, { x: (Gp.x + cp.x) / 2, y: -55 }, `Nachlauf ${fmt(p.trail, 1)} mm`);
+  tx(G_.tRake, { x: A.x + 120, y: A.y - 30 }, `${fmt(p.rake, 2)}°`);
+  tx(G_.tTrail, { x: (Gp.x + cp.x) / 2, y: st.rig ? -128 : -55 }, `Nachlauf ${fmt(p.trail, 1)} mm`);
   tx(G_.tWb, { x: ax.x / 2, y: -150 }, `Radstand ${fmt(p.wb, 0)} mm`);
   tx(G_.tLoadF, { x: ax.x + 330, y: 60 + lf + 30 }, `${fmt((st.ftF || 0) / 1000, 2)} kN`);
   tx(G_.tLoadR, { x: -300, y: 60 + lr + 30 }, `${fmt((st.ftR || 0) / 1000, 2)} kN`);
@@ -2516,11 +2519,11 @@ function drawFR() {
   // Frequenzachse je Feld: Hub- und Nick-Sweep haben eigene, getrennt einstellbare Endfrequenzen
   const sc = RUN.rigHeave.sc, xr = s => ({ lx0: Math.log10(s.f0), lx1: Math.log10(s.f1), xt: [1, 2, 5, 10, 20, 30, 40].filter(f => f >= s.f0 && f <= s.f1).map(Math.log10) });
   const panels = [
-    { t: 'Hub: Aufbau / Stempel', d: [[H.b, 'tr', css('--ghost'), [5, 4]], [H.a, 'tr', css('--accent'), null]], one: true, x: xr(sc) },
-    { t: 'Nicken: Aufbau / Stempel', d: [[P.b, 'tr', css('--ghost'), [5, 4]], [P.a, 'tr', css('--accent'), null]], one: true, x: xr(RUN.rigPitch.sc) },
+    { t: 'Hub: Aufbau / Stempel', d: [[H.b, 'tr', css('--ghost'), [5, 4]], [H.a, 'tr', css('--fg'), null]], one: true, x: xr(sc) },
+    { t: 'Nicken: Aufbau / Stempel', d: [[P.b, 'tr', css('--ghost'), [5, 4]], [P.a, 'tr', css('--fg'), null]], one: true, x: xr(RUN.rigPitch.sc) },
     { t: 'Radlast-Schwankung % je mm Hub', d: [[H.b, 'lF', css('--ghost'), [5, 4]], [H.b, 'lR', css('--ghost'), [2, 3]], [H.a, 'lR', css('--rear'), null], [H.a, 'lF', css('--front'), null]], x: xr(sc) }
   ];
-  const gap = 46, pw = narrow ? w - 64 : (w - 52 - 2 * gap) / 3, ph = narrow ? 190 - 46 : h - 46;
+  const gap = 46, pw = narrow ? w - 70 : (w - 52 - 2 * gap - 16) / 3, ph = narrow ? 190 - 46 : h - 46;
   panels.forEach((pn, k) => {
     const x0 = narrow ? 52 : 52 + k * (pw + gap), y0 = narrow ? 18 + k * 190 : 18;
     let mx = pn.one ? 1.2 : 0; for (const [arr, key] of pn.d) for (const q of arr || []) mx = Math.max(mx, q[key]);
@@ -2529,8 +2532,8 @@ function drawFR() {
     if (pn.one) { c.strokeStyle = css('--muted'); c.setLineDash([2, 3]); c.beginPath(); c.moveTo(x0, A.Y(1)); c.lineTo(x0 + pw, A.Y(1)); c.stroke(); c.setLineDash([]); }
     for (const [arr, key, col, dash] of pn.d) if (arr) path(c, arr.map(q => Math.log10(q.f)), arr.map(q => q[key]), A.X, A.Y, col, dash ? 1.4 : 2.2, dash);
     const mark = (arr, key, col, fmin, fmax, up) => { const p = peakOf(arr, key, fmin, fmax); if (!p) return; const X = A.X(Math.log10(p.f)), Y = A.Y(p[key]); c.fillStyle = col; c.beginPath(); c.arc(X, Y, 4, 0, 7); c.fill(); c.textAlign = X > x0 + pw - 70 ? 'right' : 'left'; c.textBaseline = up ? 'bottom' : 'top'; c.fillText(`${fmt(p.f, 1)} Hz`, X + (c.textAlign === 'right' ? -6 : 6), Y + (up ? -4 : 4)); };
-    if (pn.one) mark(pn.d[1][0], 'tr', css('--accent'), 0, 6, true);
-    else { mark(H.a, 'lF', css('--front'), 6, 99, true); mark(H.a, 'lR', css('--rear'), 6, 99, false); }
+    if (pn.one) mark(pn.d[1][0], 'tr', css('--fg'), 0, 6, true);
+    else { const pf = peakOf(H.a, 'lF', 6, 99), pr = peakOf(H.a, 'lR', 6, 99), fUp = !pr || (pf && pf.lF >= pr.lR); mark(H.a, 'lF', css('--front'), 6, 99, fUp); mark(H.a, 'lR', css('--rear'), 6, 99, !fUp); }
   });
   // Kennwerte
   const pk = (arr, key, a, b) => peakOf(arr, key, a, b) || { f: 0, [key]: 0 };
@@ -2644,7 +2647,7 @@ function drawTime() {
   dot(A.X(t), A.Y(cf(r.F)[i]), css('--front')); dot(A.X(t), A.Y(cf(r.R)[i]), css('--rear'));
   dot(B.X(t), B.Y(r.F.ft[i] / 1000), css('--front')); dot(B.X(t), B.Y(r.R.ft[i] / 1000), css('--rear')); dot(C.X(t), C.Y(r.pitch[i]), css('--accent'));
   c.font = `11px ${css('--f-mono')}`; c.textAlign = 'right'; c.textBaseline = 'top'; c.fillStyle = css('--fg');
-  c.fillText(`t ${fmt(t, 2)} s · ${CHD.s} ${fmt(cf(r.F)[i], CHD.d)} / ${fmt(cf(r.R)[i], CHD.d)} ${CHD.u} · Last ${fmt(r.F.ft[i] / 1000, 2)} / ${fmt(r.R.ft[i] / 1000, 2)} kN`, x0 + pw, 2);
+  if (w >= 640) c.fillText(`t ${fmt(t, 2)} s · ${CHD.s} ${fmt(cf(r.F)[i], CHD.d)} / ${fmt(cf(r.R)[i], CHD.d)} ${CHD.u} · Last ${fmt(r.F.ft[i] / 1000, 2)} / ${fmt(r.R.ft[i] / 1000, 2)} kN`, x0 + pw, 2);
   $('#tcTitle').textContent = sc.rig ? `Zeitverlauf: ${SCEN[scenario].name} auf dem Prüfstand` : `Zeitverlauf: ${SCEN[scenario].name} ab ${fmt(v * 3.6)} km/h`;
   const k = r.kF, kr = r.kR;
   $('#timeNote').textContent = `Gabel max. ${fmt(k.maxX, 0)} mm (${fmt(k.usage * 100)} %), hinten max. ${fmt(kr.maxX, 0)} mm (${fmt(kr.usage * 100)} %). Ohne Bodenkontakt: vorn ${fmt(k.lift)} ms, hinten ${fmt(kr.lift)} ms. Blau hinterlegt: Zeitraum mit Hindernis bzw. Fahrmanöver. Maus über die Kurven zeigt jeden Zeitpunkt.`;
