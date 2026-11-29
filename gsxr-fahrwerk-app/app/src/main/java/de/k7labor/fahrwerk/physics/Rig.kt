@@ -18,6 +18,7 @@ enum class ShakeMode(val title: String, val front: Double, val rear: Double) {
 
 class Frf(
     val freq: DoubleArray,
+    val ampMm: Double,
     /** Sitzbeschleunigung je mm Anregung (m/s² pro mm). */
     val seat: DoubleArray,
     /** Radlastschwankung in % der statischen Last je mm. */
@@ -33,14 +34,16 @@ class Frf(
 }
 
 object Rig {
-    const val AMP_MM = 3.0
+    /** Standard-Hub ±10 mm: bei kleineren Hüben hält die Losbrechkraft das Fahrwerk merklich fest. */
+    const val AMP_MM = 10.0
+    val AMPS = listOf(3.0, 10.0, 20.0)
     val FREQS: DoubleArray = DoubleArray(30) { i -> 0.5 * (25.0 / 0.5).pow(i / 29.0) }
 
-    fun shake(st: Setup, mode: ShakeMode, cal: Calibration = Physics.calibration, cancelled: () -> Boolean = { false }): Frf {
+    fun shake(st: Setup, mode: ShakeMode, ampMm: Double = AMP_MM, cal: Calibration = Physics.calibration, cancelled: () -> Boolean = { false }): Frf {
         val n = FREQS.size
         val seat = DoubleArray(n); val tf = DoubleArray(n); val trr = DoubleArray(n); val sf = DoubleArray(n); val sr = DoubleArray(n)
         val veh = Vehicle(st, cal)
-        val amp = AMP_MM / 1000
+        val amp = ampMm / 1000
         for ((k, f) in FREQS.withIndex()) {
             if (cancelled()) break
             val w = 2 * PI * f
@@ -77,13 +80,13 @@ object Rig {
             }
             val m = steps - iStart
             fun ampl(a: Int) = 2.0 / m * hypot(acc[a], acc[a + 1])
-            seat[k] = ampl(0) / AMP_MM
-            tf[k] = ampl(2) / fz0F * 100 / AMP_MM
-            trr[k] = ampl(4) / fz0R * 100 / AMP_MM
-            sf[k] = ampl(6) / AMP_MM
-            sr[k] = ampl(8) / AMP_MM
+            seat[k] = ampl(0) / ampMm
+            tf[k] = ampl(2) / fz0F * 100 / ampMm
+            trr[k] = ampl(4) / fz0R * 100 / ampMm
+            sf[k] = ampl(6) / ampMm
+            sr[k] = ampl(8) / ampMm
         }
-        return Frf(FREQS.copyOf(), seat, tf, trr, sf, sr)
+        return Frf(FREQS.copyOf(), ampMm, seat, tf, trr, sf, sr)
     }
 
     /** Dämpferprüfstand: Kraft über Kolbengeschwindigkeit. Vorn beide Holme axial, hinten an der Kolbenstange. */

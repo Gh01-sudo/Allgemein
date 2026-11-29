@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +37,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.k7labor.fahrwerk.LabViewModel
 import de.k7labor.fahrwerk.physics.K7
@@ -59,7 +61,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 
-private val RIG_TABS = listOf("Fahrt", "Rütteln", "Dämpfer", "Feder")
+private val RIG_TABS = listOf("Fahrt", "Logger", "Rütteln", "Dämpfer", "Feder")
 
 @Composable
 fun RigScreen(vm: LabViewModel) {
@@ -67,13 +69,18 @@ fun RigScreen(vm: LabViewModel) {
     Column(Modifier.fillMaxWidth()) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
             RIG_TABS.forEachIndexed { i, t ->
-                SegmentedButton(selected = sub == i, onClick = { sub = i }, shape = SegmentedButtonDefaults.itemShape(i, RIG_TABS.size)) { Text(t, maxLines = 1) }
+                // Fünf Register: schmaleres Polster, damit „Dämpfer“ auch bei 360 dp Breite ganz passt; sonst Ellipse statt Schnitt mitten im Wort
+                SegmentedButton(
+                    selected = sub == i, onClick = { sub = i }, shape = SegmentedButtonDefaults.itemShape(i, RIG_TABS.size), icon = {},
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
+                ) { Text(t, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium) }
             }
         }
         when (sub) {
             0 -> DriveRig(vm)
-            1 -> ShakeRig(vm)
-            2 -> DamperRig(vm)
+            1 -> LoggerRig(vm)
+            2 -> ShakeRig(vm)
+            3 -> DamperRig(vm)
             else -> SpringRig(vm)
         }
     }
@@ -315,18 +322,26 @@ private fun KpiTable(r: ScenarioResult, s: ScenarioResult) {
 @Composable
 private fun ShakeRig(vm: LabViewModel) {
     val mode by vm.shakeMode.collectAsState()
+    val amp by vm.shakeAmp.collectAsState()
     val frf by vm.frf.collectAsState()
     val busy by vm.frfBusy.collectAsState()
     val lab = LocalLabColors.current
+    // Text und Hinweis beschreiben die gezeigten Kurven: Während ein neuer Hub rechnet, stammen sie noch vom vorigen Lauf
+    val shownAmp = frf?.first?.ampMm ?: amp
     DisposableEffect(Unit) { vm.shakeActive.value = true; onDispose { vm.shakeActive.value = false } }
     LazyColumn(Modifier.fillMaxWidth()) {
         item {
             SectionCard("Rüttelprüfstand") {
-                BodyText("Das Motorrad steht mit beiden Rädern auf Hydraulikstempeln. Die Stempel bewegen sich sinusförmig mit ±${fmt(Rig.AMP_MM, 0)} mm von 0,5 bis 25 Hz. Gemessen wird, was am Sitz und an den Reifen ankommt, jeweils je mm Anregung.")
+                BodyText("Das Motorrad steht mit beiden Rädern auf Hydraulikstempeln. Die Stempel bewegen sich sinusförmig mit ±${fmt(shownAmp, 0)} mm von 0,5 bis 25 Hz. Gemessen wird, was am Sitz und an den Reifen ankommt, jeweils je mm Anregung.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (m in ShakeMode.entries) FilterChip(selected = mode == m, onClick = { vm.shakeMode.value = m }, label = { Text(m.title) })
                 }
-                if (busy) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp)); BodyText("Prüflauf mit 30 Frequenzen läuft…") }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                    Text("Hub", style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.CenterVertically))
+                    for (a in Rig.AMPS) FilterChip(selected = amp == a, onClick = { vm.shakeAmp.value = a }, label = { Text("±${fmt(a, 0)} mm") })
+                }
+                if (shownAmp < 5) BodyText("Kleiner Hub: Die Losbrechkraft in Gabel und Federbein hält das Fahrwerk fast fest. Das Motorrad federt dann vor allem auf den Reifen (Spitze bei 4–6 Hz). So fühlt sich eine schwergängige Gabel auf feinen Unebenheiten an.")
+                if (busy) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp)); BodyText("Prüflauf mit ±${fmt(amp, 0)} mm und 30 Frequenzen läuft…") }
             }
         }
         val pair = frf
@@ -401,7 +416,12 @@ private fun DamperRig(vm: LabViewModel) {
                 KnobRow(vm, st, if (front) listOf("fReb", "fLS", "fHS") else listOf("rReb", "rLS", "rHS"))
                 LineChart(
                     listOf(Series("Aktuell", cur.first, DoubleArray(cur.second.size) { cur.second[it] / 1000 }, col), Series("Serie", stk.first, DoubleArray(stk.second.size) { stk.second[it] / 1000 }, lab.stock, dashed = true)),
-                    "Kolbengeschwindigkeit m/s", "Kraft kN", yDecimals = 1
+                    "Kolbengeschwindigkeit m/s", "Kraft kN", yDecimals = 1,
+                    hLines = if (front) emptyList() else listOf(K7.CAV_F_R / 1000 to "Kavitation")
+                )
+                val d = remember(st, front) { Vehicle(st, Physics.calibration).let { if (front) it.damperF else it.damperR } }
+                BodyText("Knie (Shims öffnen): Druck ${fmt(d.comp.kneeV, 2)} m/s, Zug ${fmt(d.reb.kneeV, 2)} m/s. Darunter fließt das Öl nur durch den Bypass (Low-Speed-Einsteller), darüber zusätzlich durch das Shim-Paket. " +
+                    if (front) "Die Gabel hat einen offenen Ölkreislauf ohne Gasdruck; Kavitation ist hier nicht modelliert." else "Ab etwa 2,6 kN Druckkraft an der Kolbenstange reicht der Gasdruck nicht mehr: Die Kurve flacht ab (Kavitation), das Federbein verliert Dämpfung."
                 )
                 LineChart(
                     listOf(Series("Aktuell", loop.first, DoubleArray(loop.second.size) { loop.second[it] / 1000 }, col), Series("Serie", loopS.first, DoubleArray(loopS.second.size) { loopS.second[it] / 1000 }, lab.stock, dashed = true)),

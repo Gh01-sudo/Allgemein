@@ -82,6 +82,7 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
     // Rüttelprüfstand: nur rechnen, wenn er offen ist
     val shakeMode = MutableStateFlow(ShakeMode.FRONT)
     val shakeActive = MutableStateFlow(false)
+    val shakeAmp = MutableStateFlow(Rig.AMP_MM)
     private val _frf = MutableStateFlow<Pair<Frf, Frf>?>(null)
     val frf = _frf.asStateFlow()
     private val _frfBusy = MutableStateFlow(false)
@@ -126,13 +127,14 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
-            combine(_setup, shakeMode, shakeActive) { s, m, a -> Triple(s, m, a) }.debounce(250).collectLatest { (s, m, a) ->
+            combine(_setup, shakeMode, shakeActive, shakeAmp) { s, m, a, amp -> listOf(s, m, a, amp) }.debounce(250).collectLatest { l ->
+                val s = l[0] as Setup; val m = l[1] as ShakeMode; val a = l[2] as Boolean; val amp = l[3] as Double
                 if (!a) return@collectLatest
                 _frfBusy.value = true
                 val job = currentCoroutineContext()[Job]
                 val cancelled = { job?.isActive == false }
                 val r = withContext(Dispatchers.Default) {
-                    Rig.shake(s, m, cancelled = cancelled) to Rig.shake(s.toStockKeepLoad(), m, cancelled = cancelled)
+                    Rig.shake(s, m, amp, cancelled = cancelled) to Rig.shake(s.toStockKeepLoad(), m, amp, cancelled = cancelled)
                 }
                 if (!cancelled()) { _frf.value = r; _frfBusy.value = false }
             }

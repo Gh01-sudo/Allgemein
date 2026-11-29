@@ -69,6 +69,15 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
     var forkF = 0.0
     var rearF = 0.0
     var chainF = 0.0
+    /** Reibkraft der Gabel (N, + = gegen Einfedern). */
+    var forkFric = 0.0
+    /** Kolbenstangen-Geschwindigkeit Federbein (m/s, + = Einfedern). */
+    var shaftV = 0.0
+    /** Laufflächentemperatur (°C) vorn/hinten; startet beim eingestellten Wert. */
+    var tempF = veh.st.tT
+    var tempR = veh.st.tT
+    var gripF = tyreGrip(tempF)
+    var gripR = tyreGrip(tempR)
 
     private var dPrevF = Double.NaN
     private var dPrevR = Double.NaN
@@ -131,7 +140,16 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
 
         // Gabel: innere Kraft auf die Einfederung
         sMm = q[3] * 1000
-        forkF = v.forkForce(sMm, if (static) 0.0 else sd)
+        if (static) {
+            forkFric = 0.0
+            forkF = v.forkForce(sMm, 0.0)
+        } else {
+            // Querkraft auf die Achse aus den Reifenkräften des letzten Schritts (explizit, 0,2 ms Versatz)
+            val nPerp = fxF * ruz - fzF * rux
+            val tb = brakeF * tanh(omF * reF / 0.3)
+            forkFric = v.forkFriction(sMm, sd, nPerp, tb)
+            forkF = v.forkForce(sMm, sd, nPerp, tb)
+        }
         rhs[3] -= forkF
 
         // Reifen vorn
@@ -151,7 +169,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             val ref = max(abs(vx), 1.0)
             val kappa = ((omF * reF - vx) / ref).coerceIn(-1.0, 3.0)
             kapF += dt * (ref / K7.RELAX_LEN) * (kappa - kapF)
-            fxF = tyreLongForce(kapF, fzF, mu)
+            fxF = tyreLongForce(kapF, fzF, mu * gripF)
         }
         addForce(fxF, fzF)
 
@@ -182,7 +200,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             val ref = max(abs(vx), 1.0)
             val kappa = ((omR * reR - vx) / ref).coerceIn(-1.0, 3.0)
             kapR += dt * (ref / K7.RELAX_LEN) * (kappa - kapR)
-            fxR = tyreLongForce(kapR, fzR, mu)
+            fxR = tyreLongForce(kapR, fzR, mu * gripR)
         }
         addForce(fxR, fzR)
 
@@ -211,6 +229,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         val phi = q[4]
         xRint = v.rearInternal(phi)
         val xDot = if (static) 0.0 else -ls * cos(phi) * phd
+        shaftV = xDot * shockRatio(xRint)
         rearF = v.rearForce(xRint, xDot)
         rhs[4] += rearF * ls * cos(phi)
 
@@ -256,6 +275,15 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             omR += dt * (drive - tbR - reR * fxR - rollR) / iR
             if (omF < 0) omF = 0.0
             if (omR < 0) omR = 0.0
+            // Reifentemperatur: Schlupfleistung + Walkarbeit heizen, Fahrtwind kühlt
+            val v = abs(qd[0])
+            val h = 2.0 + 0.35 * v
+            val pF = abs(fxF * (omF * reF - vfX)) + K7.ROLL_HEAT * K7.ROLL_RES * fzF * v
+            val pR = abs(fxR * (omR * reR - vrX)) + K7.ROLL_HEAT * K7.ROLL_RES * fzR * v
+            tempF += dt * (pF - h * (tempF - K7.T_AMBIENT)) / K7.T_HEAT_CAP
+            tempR += dt * (pR - h * (tempR - K7.T_AMBIENT)) / K7.T_HEAT_CAP
+            gripF = tyreGrip(tempF)
+            gripR = tyreGrip(tempR)
         }
         for (i in 0 until 5) {
             qd[i] += qdd[i] * dt

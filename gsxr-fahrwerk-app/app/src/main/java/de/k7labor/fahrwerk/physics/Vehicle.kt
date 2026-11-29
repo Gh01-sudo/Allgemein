@@ -1,29 +1,107 @@
 package de.k7labor.fahrwerk.physics
 
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import kotlin.math.tanh
 
 /** Grundvorspannung aus der Kalibrierung: Gabel je Feder (mm), Federbein (mm). */
 data class Calibration(val p0F: Double, val p0R: Double)
 
 /**
- * Dämpferkennlinie. v > 0 = Einfedern (Druckstufe). Rückgabe: Kraft, die der Bewegung entgegenwirkt
- * (positiv beim Einfedern). Low-Speed linear bis zur Kniegeschwindigkeit, darüber High-Speed-Steigung.
+ * Eine Richtung eines Dämpferventils (Druck- oder Zugstufe), als Prüfstandskennlinie.
+ * Öl strömt durch zwei parallele Wege: den Bypass (einstellbare Nadel, Kraft = cl·v + ct·v²) und das
+ * Shim-Paket, das ab der Öffnungskraft fc aufgeht. Dessen Durchfluss wächst mit der Durchbiegung
+ * (∝ Kraft über fc) mal Spaltgeschwindigkeit (∝ √Kraft): v_shim = g · (F − fc) · √(F / fc).
+ * Daraus entsteht v(F); die Kraft zu einer Geschwindigkeit liest eine vorab gerechnete Tabelle ab.
+ * fCav begrenzt die Kraft weich (Kavitation: die Ölsäule reißt ab, wenn der Gasdruck nicht reicht).
  */
-class Damper(
-    val cLs: Double, val vk: Double, val cHs: Double,
-    val cReb: Double, val vkReb: Double, val cRebHs: Double
-) {
-    fun force(v: Double): Double =
-        if (v >= 0) {
-            if (v < vk) cLs * v else cLs * vk + cHs * (v - vk)
-        } else {
-            val a = -v
-            -(if (a < vkReb) cReb * a else cReb * vkReb + cRebHs * (a - vkReb))
+class Valve(val cl: Double, val ct: Double, val fc: Double, val g: Double, val fCav: Double = Double.POSITIVE_INFINITY) {
+    private val vTab: DoubleArray
+    private val fTab: DoubleArray
+
+    /** Geschwindigkeit (m/s) bei Kraft f (N), ohne Kavitation. */
+    fun velocity(f: Double): Double {
+        if (f <= 0) return 0.0
+        val bleed = if (ct < 1e-9) f / cl else (-cl + sqrt(cl * cl + 4 * ct * f)) / (2 * ct)
+        val shim = if (f > fc) g * (f - fc) * sqrt(f / fc) else 0.0
+        return bleed + shim
+    }
+
+    init {
+        var fMax = max(fc, 1.0)
+        while (velocity(fMax) < V_TAB_MAX) fMax *= 1.5
+        vTab = DoubleArray(N_TAB + 1)
+        fTab = DoubleArray(N_TAB + 1)
+        // zwei Abschnitte, getrennt an der Öffnungskraft: so liegt der Knick genau auf einem Stützpunkt
+        val fKnee = min(fc, fMax)
+        for (i in 0..N_LOW) {
+            val r = i.toDouble() / N_LOW
+            fTab[i] = fKnee * r * (2 - r)       // dichter am Knie, dort krümmt sich der Bypass
         }
+        for (i in 1..(N_TAB - N_LOW)) {
+            val r = i.toDouble() / (N_TAB - N_LOW)
+            fTab[N_LOW + i] = fKnee + (fMax - fKnee) * r * r   // dicht kurz nach dem Öffnen der Shims
+        }
+        for (i in 0..N_TAB) vTab[i] = velocity(fTab[i])
+    }
+
+    /** Kraft (N, ≥ 0) bei Geschwindigkeit v ≥ 0 (m/s). */
+    fun force(v: Double): Double {
+        if (v <= 0) return 0.0
+        val raw: Double
+        if (v >= vTab[N_TAB]) {
+            val slope = (fTab[N_TAB] - fTab[N_TAB - 1]) / (vTab[N_TAB] - vTab[N_TAB - 1])
+            raw = fTab[N_TAB] + slope * (v - vTab[N_TAB])
+        } else {
+            var lo = 0; var hi = N_TAB
+            while (hi - lo > 1) { val m = (lo + hi) ushr 1; if (vTab[m] <= v) lo = m else hi = m }
+            val r = (v - vTab[lo]) / (vTab[hi] - vTab[lo])
+            raw = fTab[lo] + r * (fTab[hi] - fTab[lo])
+        }
+        return cavitate(raw)
+    }
+
+    private fun cavitate(f: Double): Double {
+        if (!fCav.isFinite()) return f
+        val k = CAV_KNEE * fCav
+        return if (f <= k) f else k + (fCav - k) * tanh((f - k) / (fCav - k))
+    }
+
+    /** Kniegeschwindigkeit: hier öffnen die Shims (m/s). */
+    val kneeV: Double get() = velocity(fc)
+
+    /** Wird die Kraft bei v schon durch Kavitation begrenzt? */
+    fun cavitating(v: Double): Boolean = fCav.isFinite() && force(v) > CAV_KNEE * fCav + 1
+
+    companion object {
+        const val N_TAB = 240
+        const val N_LOW = 60
+        const val V_TAB_MAX = 8.0
+        const val CAV_KNEE = 0.7
+
+        /**
+         * Ventil so auslegen, dass es die frühere Knie-Kennlinie (Steigung cLs bis vk, darüber cHs) im
+         * Serienzustand nachbildet: bei vk öffnen die Shims, kurz darüber ist die Steigung cHs.
+         */
+        fun fromKnee(cLs: Double, vk: Double, cHs: Double, fCav: Double = Double.POSITIVE_INFINITY): Valve {
+            val cl = K7.BLEED_LIN * cLs
+            val ct = (1 - K7.BLEED_LIN) * cLs / vk
+            val fc = cLs * vk
+            val bleedSlope = cl + 2 * ct * vk           // dF/dv des Bypasses bei vk
+            val g = max(1 / cHs - 1 / bleedSlope, 1e-9 / cLs)
+            return Valve(cl, ct, fc, g, fCav)
+        }
+    }
+}
+
+/** Dämpfer: Druckstufe (v > 0 = Einfedern) und Zugstufe. Rückgabe: Kraft gegen die Bewegung. */
+class Damper(val comp: Valve, val reb: Valve) {
+    fun force(v: Double): Double = if (v >= 0) comp.force(v) else -reb.force(-v)
 }
 
 /**
@@ -73,8 +151,8 @@ class Vehicle(val st: Setup, val cal: Calibration) {
     // Federn, Dämpfer, Reifen
     val preF = cal.p0F + (K7.RINGS_STOCK - st.fPre) * K7.RING_MM   // mm je Feder
     val preR = cal.p0R + st.rPre                                  // mm Federbein
-    val ktF = tyreStiffness(true, st.pF)
-    val ktR = tyreStiffness(false, st.pR)
+    val ktF = tyreStiffness(true, st.pF, st.tT)
+    val ktR = tyreStiffness(false, st.pR, st.tT)
     val damperF: Damper
     val damperR: Damper   // auf die Kolbenstange bezogen
 
@@ -121,25 +199,27 @@ class Vehicle(val st: Setup, val cal: Calibration) {
         val ratioRef = shockRatio(K7.REF_SAG_RIDER_R)
         val kwR = K7.K_R_STOCK * 1000 * ratioRef * ratioRef
         val ccR = 2 * sqrt(kwR * ref.second) / (ratioRef * ratioRef) // an der Kolbenstange
+        damperF = buildDamper(ccF, K7.VK_F, K7.ZETA_F_COMP, K7.ZETA_F_REB, K7.VK_REB, Double.POSITIVE_INFINITY,
+            st.fLS - Setup.STOCK.fLS, st.fHS - Setup.STOCK.fHS, st.fReb - Setup.STOCK.fReb)
+        damperR = buildDamper(ccR, K7.VK_R * ratioRef, K7.ZETA_R_COMP, K7.ZETA_R_REB, K7.VK_REB * ratioRef, K7.CAV_F_R,
+            st.rLS - Setup.STOCK.rLS, st.rHS - Setup.STOCK.rHS, st.rReb - Setup.STOCK.rReb)
+    }
+
+    /**
+     * Serienventil aus den Dämpfungsmaßen, dann die Einsteller (Δ = Klicks bzw. Umdrehungen offener als Serie):
+     * LS-Klicks öffnen den Bypass, HS-Umdrehungen senken die Öffnungskraft und machen die Shims weicher,
+     * Zugstufen-Klicks wirken nur auf den Bypass (das Shim-Paket der Zugstufe ist fest).
+     */
+    private fun buildDamper(cc: Double, vk: Double, zComp: Double, zReb: Double, vkReb: Double, fCav: Double, dLS: Double, dHS: Double, dReb: Double): Damper {
         val a = K7.CLICK_ALPHA
         val b = K7.HS_BETA
-        val stock = Setup.STOCK
-        damperF = Damper(
-            cLs = K7.ZETA_F_COMP * ccF * exp(-a * (st.fLS - stock.fLS)),
-            vk = K7.VK_F,
-            cHs = K7.HS_RATIO * K7.ZETA_F_COMP * ccF * exp(-b * (st.fHS - stock.fHS)),
-            cReb = K7.ZETA_F_REB * ccF * exp(-a * (st.fReb - stock.fReb)),
-            vkReb = K7.VK_REB,
-            cRebHs = K7.REB_HS_RATIO * K7.ZETA_F_REB * ccF * exp(-0.3 * a * (st.fReb - stock.fReb))
-        )
-        damperR = Damper(
-            cLs = K7.ZETA_R_COMP * ccR * exp(-a * (st.rLS - stock.rLS)),
-            vk = K7.VK_R * ratioRef,
-            cHs = K7.HS_RATIO * K7.ZETA_R_COMP * ccR * exp(-b * (st.rHS - stock.rHS)),
-            cReb = K7.ZETA_R_REB * ccR * exp(-a * (st.rReb - stock.rReb)),
-            vkReb = K7.VK_REB * ratioRef,
-            cRebHs = K7.REB_HS_RATIO * K7.ZETA_R_REB * ccR * exp(-0.3 * a * (st.rReb - stock.rReb))
-        )
+        val c0 = Valve.fromKnee(zComp * cc, vk, K7.HS_RATIO * zComp * cc)
+        val ls = exp(-a * dLS)
+        val comp = Valve(c0.cl * ls, c0.ct * ls, c0.fc * exp(-K7.SHIM_HS_SHARE * b * dHS), c0.g * exp(b * dHS), fCav)
+        val r0 = Valve.fromKnee(zReb * cc, vkReb, K7.REB_HS_RATIO * zReb * cc)
+        val rb = exp(-a * dReb)
+        val reb = Valve(r0.cl * rb, r0.ct * rb, r0.fc, r0.g)
+        return Damper(comp, reb)
     }
 
     /** Axiale Gabelkraft beider Holme (N) bei Einfederung s (mm) und Geschwindigkeit sDot (m/s). */
@@ -153,16 +233,27 @@ class Vehicle(val st: Setup, val cal: Calibration) {
         return f
     }
 
-    fun forkForce(sMm: Double, sDot: Double): Double {
-        var f = forkSpring(sMm) + damperF.force(sDot)
+    /**
+     * Reibkraft der Gabel (N, gegen die Bewegung). Die Gleitbuchsen tragen die Querkraft an der Achse und
+     * das Bremsmoment des Bremssattels; je größer die Buchsenlast, desto stärker klemmt die Gabel.
+     * nPerp = Kraft der Straße auf die Achse quer zur Gabel (N), brakeTorque = Bremsmoment (Nm).
+     */
+    fun forkFriction(sMm: Double, sDot: Double, nPerp: Double, brakeTorque: Double): Double {
+        val overlap = K7.FORK_OVERLAP + max(0.0, sMm) / 1000
+        val bushing = abs(nPerp) * (1 + 2 * K7.FORK_ARM / overlap) + 2 * abs(brakeTorque) / overlap
+        return (K7.FORK_F0 + K7.FORK_MU * bushing) * tanh(sDot / K7.FRICTION_V)
+    }
+
+    fun forkForce(sMm: Double, sDot: Double, nPerp: Double = 0.0, brakeTorque: Double = 0.0): Double {
+        var f = forkSpring(sMm) + damperF.force(sDot) + forkFriction(sMm, sDot, nPerp, brakeTorque)
         if (sMm < 0) f += K7.TOPOUT_C * sDot
         return f
     }
 
     /** Federkraft hinten, auf das Rad bezogen (N) bei innerem Radweg x (mm). */
     fun rearSpring(xMm: Double): Double {
-        if (xMm < 0) return st.kR * preR / K7.LR0 + K7.TOPOUT_K * xMm
-        var f = st.kR * (preR + shockStroke(xMm)) * shockRatio(xMm)
+        if (xMm < 0) return (st.kR * preR + K7.GAS_F) / K7.LR0 + K7.TOPOUT_K * xMm
+        var f = (st.kR * (preR + shockStroke(xMm)) + K7.GAS_F) * shockRatio(xMm)
         val b = K7.TRAVEL_R_MM - K7.BUMP_ZONE_MM
         if (xMm > b) f += K7.BUMP_PROG * (xMm - b) * (xMm - b)
         if (xMm > K7.TRAVEL_R_MM) f += K7.HARD_STOP * (xMm - K7.TRAVEL_R_MM)
@@ -171,7 +262,8 @@ class Vehicle(val st: Setup, val cal: Calibration) {
 
     fun rearForce(xMm: Double, xDot: Double): Double {
         val r = shockRatio(xMm)
-        var f = rearSpring(xMm) + damperR.force(xDot * r) * r
+        val shaft = xDot * r
+        var f = rearSpring(xMm) + (damperR.force(shaft) + K7.SHOCK_F0 * tanh(shaft / K7.FRICTION_V)) * r
         if (xMm < 0) f += K7.TOPOUT_C * xDot
         return f
     }

@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
@@ -68,6 +70,10 @@ class ScreenshotTest {
         rule.onNodeWithText("Gabel vorn").performSemanticsAction(SemanticsActions.OnClick); pump(2); shot("2c-gabel")
         rule.onNodeWithText("Außen").performClick(); pump(2)
         rule.onNodeWithText("Bremsen").performClick(); pump(6); shot("2b-bremsen")
+        rule.onNodeWithText("Logger").performClick(); pump(4); shot("2d-logger")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(1); pump(2); shot("2e-logger-kanaele")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(2); pump(2); shot("2f-logger-kennzahlen")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(2); shot("2g-logger-verteilung")
         rule.onNodeWithText("Dämpfer").performClick(); pump(2); shot("3-daempfer")
         rule.onNodeWithText("Feder").performClick(); pump(2); shot("4-feder")
         rule.onNodeWithText("Rütteln").performClick()

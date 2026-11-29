@@ -42,6 +42,11 @@ class Trace(n: Int) {
     val qx = FloatArray(n); val qz = FloatArray(n); val qth = FloatArray(n); val qs = FloatArray(n); val qphi = FloatArray(n)
     val roadF = FloatArray(n); val roadR = FloatArray(n)
     val lean = FloatArray(n)
+    val vF = FloatArray(n)      // Gabel-Geschwindigkeit axial m/s (+ = Einfedern)
+    val vR = FloatArray(n)      // Kolbenstange Federbein m/s (+ = Einfedern)
+    val fricF = FloatArray(n)   // Reibkraft Gabel N
+    val tempF = FloatArray(n)   // Reifentemperatur °C
+    val tempR = FloatArray(n)
     var size = 0
 }
 
@@ -244,6 +249,9 @@ fun runScenario(id: ScenarioId, st: Setup, speedKmh: Double, cal: Calibration, d
                 tr.qs[k] = sim.q[3].toFloat(); tr.qphi[k] = sim.q[4].toFloat()
                 tr.roadF[k] = sim.roadF.toFloat(); tr.roadR[k] = sim.roadR.toFloat()
                 tr.lean[k] = (lean / DEG).toFloat()
+                tr.vF[k] = sim.qd[3].toFloat(); tr.vR[k] = sim.shaftV.toFloat()
+                tr.fricF[k] = sim.forkFric.toFloat()
+                tr.tempF[k] = sim.tempF.toFloat(); tr.tempR[k] = sim.tempR.toFloat()
                 tr.size = k + 1
             }
             seatAccAcc = 0.0; seatCount = 0

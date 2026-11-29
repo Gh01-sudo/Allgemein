@@ -188,6 +188,10 @@ object Physics {
         // Luftdruck (Review-Punkt 16: schon ab 0,05 bar Abweichung melden)
         val (wantF, wantR) = targetPressures(p, st.passenger)
         if (abs(st.pF - wantF) > 0.025 || abs(st.pR - wantR) > 0.025) out += Note(Level.INFO, "Luftdruck weicht ab", "Eingestellt ${fmt(st.pF, 2)} / ${fmt(st.pR, 2)} bar kalt, Richtwert ${fmt(wantF, 2)} / ${fmt(wantR, 2)} bar kalt${if (p == Profile.TRACK && st.passenger <= 0) " (Rennstrecke: Reifenhersteller-Angabe für warme Reifen beachten)" else " (Suzuki)"}.")
+        // Reifentemperatur und Warmdruck
+        val hotF = hotPressure(st.pF, st.tT); val hotR = hotPressure(st.pR, st.tT)
+        if (st.tT < 35) out += Note(Level.WARN, "Kalte Reifen (${fmt(st.tT, 0)} °C)", "Haftung etwa ${fmt((1 - tyreGrip(st.tT)) * 100, 0)} % unter warm gefahrenen Reifen. Die ersten Kilometer sanft bremsen und beschleunigen. Warmdruck jetzt ${fmt(hotF, 2)} / ${fmt(hotR, 2)} bar.")
+        else if (st.tT > 90) out += Note(Level.WARN, "Reifen sehr heiß (${fmt(st.tT, 0)} °C)", "Oberhalb des Haftfensters (bestes Fenster um 75 °C) lässt die Haftung nach. Warmdruck ${fmt(hotF, 2)} / ${fmt(hotR, 2)} bar: nie heiß Luft ablassen, sonst ist der Druck kalt zu niedrig.")
         if (out.isEmpty()) out += Note(Level.INFO, "Keine Auffälligkeiten", "Durchhang im Zielfenster, keine Durchschläge, kein Blockieren.")
         return out
     }

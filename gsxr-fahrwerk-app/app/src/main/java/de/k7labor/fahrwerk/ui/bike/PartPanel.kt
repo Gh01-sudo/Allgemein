@@ -47,6 +47,7 @@ import de.k7labor.fahrwerk.physics.Physics
 import de.k7labor.fahrwerk.physics.Setup
 import de.k7labor.fahrwerk.physics.Vehicle
 import de.k7labor.fahrwerk.physics.fmt
+import de.k7labor.fahrwerk.physics.hotPressure
 import de.k7labor.fahrwerk.physics.shockStroke
 import de.k7labor.fahrwerk.ui.BodyText
 import de.k7labor.fahrwerk.ui.ControlRow
@@ -81,7 +82,7 @@ fun partValues(p: BikePart, veh: Vehicle, s: SceneState): List<Pair<String, Stri
         BikePart.FRONT_WHEEL -> listOf(
             "Radlast" to "${fmt(s.fzF / 1000, 2)} kN",
             "Längskraft" to "${fmt(s.fxF / 1000, 2)} kN",
-            "Luftdruck kalt" to "${fmt(veh.st.pF, 2)} bar"
+            "Luftdruck kalt / warm" to "${fmt(veh.st.pF, 2)} / ${fmt(hotPressure(veh.st.pF, veh.st.tT), 2)} bar"
         )
         BikePart.SHOCK -> listOf(
             "Radweg" to "${fmt(s.xRmm, 1)} mm (${fmt(s.xRmm / K7.TRAVEL_R_MM * 100, 0)} %)",
@@ -96,7 +97,7 @@ fun partValues(p: BikePart, veh: Vehicle, s: SceneState): List<Pair<String, Stri
         BikePart.REAR_WHEEL -> listOf(
             "Radlast" to "${fmt(s.fzR / 1000, 2)} kN",
             "Längskraft" to "${fmt(s.fxR / 1000, 2)} kN",
-            "Luftdruck kalt" to "${fmt(veh.st.pR, 2)} bar"
+            "Luftdruck kalt / warm" to "${fmt(veh.st.pR, 2)} / ${fmt(hotPressure(veh.st.pR, veh.st.tT), 2)} bar"
         )
         BikePart.RIDER -> listOf(
             "Gesamtmasse" to "${fmt(veh.mTotal, 0)} kg",

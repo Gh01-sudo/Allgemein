@@ -114,4 +114,87 @@ class PhysicsTest {
         assertEquals(20.0, c.sanitize(99.0), 1e-9)
         assertEquals(2.55, Controls.get("pF").sanitize(2.549), 1e-9)
     }
+
+    // ---- 1.2.0: Ventil, Reibung, Reifentemperatur ----
+
+    @Test fun valveMatchesKneeAndIsMonotone() {
+        val v = Valve.fromKnee(4000.0, 0.12, 1800.0)
+        assertEquals(4000.0 * 0.12, v.force(0.12), 4000.0 * 0.12 * 0.01)
+        var last = 0.0
+        var i = 1
+        while (i <= 800) {
+            val f = v.force(i / 100.0)
+            assertTrue("monoton bei ${i / 100.0}", f > last)
+            last = f; i++
+        }
+        // knapp über dem Knie gilt die High-Speed-Steigung
+        val slope = (v.force(0.14) - v.force(0.13)) / 0.01
+        assertEquals(1800.0, slope, 1800.0 * 0.12)
+        // Tabelle trifft die Ventilgleichung (Umkehrung)
+        for (f in listOf(50.0, 300.0, 480.0, 900.0, 3000.0)) assertEquals(f, v.force(v.velocity(f)), f * 0.003)
+    }
+
+    @Test fun hsAdjusterActsAboveKneeOnly() {
+        val a = Vehicle(Setup.STOCK, Physics.calibration).damperF
+        val b = Vehicle(Setup.STOCK.with("fHS", 0.0), Physics.calibration).damperF
+        assertEquals(a.force(0.03), b.force(0.03), a.force(0.03) * 0.002)          // unter dem Knie unverändert
+        assertTrue(b.force(1.0) > a.force(1.0) * 1.3)              // HS zu: deutlich mehr Kraft
+        val r = Vehicle(Setup.STOCK.with("fReb", 0.0), Physics.calibration).damperF
+        assertTrue(r.force(-0.05) < a.force(-0.05) * 1.4)          // Zugstufe zu: Bypass stärker (Vorzeichen: Zug negativ)
+        assertTrue(abs(r.force(-1.5)) - abs(a.force(-1.5)) < abs(r.force(-0.05)) * 20) // Shims fest: HS wächst kaum mit
+    }
+
+    @Test fun shockCavitationLimitsCompression() {
+        val d = Vehicle(Setup.STOCK.with("rHS", 0.0).with("rLS", 0.0), Physics.calibration).damperR
+        assertTrue(d.force(5.0) < K7.CAV_F_R)
+        assertTrue(d.comp.cavitating(5.0))
+        assertTrue(d.force(-5.0) < -K7.CAV_F_R)   // Zugstufe nicht begrenzt
+    }
+
+    @Test fun forkBindsUnderBraking() {
+        val veh = Vehicle(Setup.STOCK, Physics.calibration)
+        assertEquals(0.0, veh.forkFriction(36.0, 0.0, 500.0, 0.0), 1e-12)   // ohne Bewegung keine Reibkraft
+        val idle = veh.forkFriction(36.0, 0.2, 480.0, 0.0)
+        val brake = veh.forkFriction(90.0, 0.2, -950.0, 700.0)
+        assertTrue("Stand $idle N", idle in 40.0..120.0)
+        assertTrue("Bremsen $brake N", brake > 2.5 * idle)
+        // Sag-Kalibrierung bleibt reibungsfrei (statisches Gleichgewicht)
+        assertEquals(36.0, Physics.sags(Setup.STOCK).sagF, 0.3)
+    }
+
+    @Test fun tyreTemperatureModel() {
+        assertEquals(2.84, hotPressure(2.5, 60.0), 0.02)
+        assertEquals(2.5, hotPressure(2.5, 20.0), 1e-9)
+        assertEquals(1.0, tyreGrip(K7.T_STOCK), 1e-12)
+        assertTrue(tyreGrip(20.0) < 0.95)
+        assertTrue(tyreGrip(75.0) > 1.0)
+        assertTrue(tyreStiffness(true, 2.5, 20.0) < tyreStiffness(true, 2.5, 60.0))
+        // Kalte Reifen blockieren beim harten Bremsen eher
+        val cold = runScenario(ScenarioId.FULLBRAKE, Setup.STOCK.with("tT", 10.0), 100.0, Physics.calibration)
+        val warm = runScenario(ScenarioId.FULLBRAKE, Setup.STOCK.with("tT", 75.0), 100.0, Physics.calibration)
+        assertTrue("kalt ${cold.veh.frontLockMs} / warm ${warm.veh.frontLockMs} ms", cold.veh.frontLockMs >= warm.veh.frontLockMs)
+        // Schlupf heizt: nach der Vollbremsung ist der Vorderreifen wärmer als am Anfang
+        assertTrue(warm.trace.tempF[warm.trace.size - 1] > 75f)
+    }
+
+    @Test fun smallShakeIsHeldByFriction() {
+        val small = Rig.shake(Setup.STOCK, ShakeMode.HEAVE, 3.0)
+        val big = Rig.shake(Setup.STOCK, ShakeMode.HEAVE, 10.0)
+        val i = small.freq.indexOfFirst { it >= 1.5 }
+        assertTrue(small.travelF[i] < big.travelF[i])
+    }
+
+    @Test fun telemetryDistributionsSumTo100() {
+        val r = runScenario(ScenarioId.COUNTRY, Setup.STOCK, 100.0, Physics.calibration)
+        val veh = Vehicle(Setup.STOCK, Physics.calibration)
+        for (front in listOf(true, false)) {
+            assertEquals(100.0, Telemetry.travelHistogram(r.trace, front).sumOf { it.share }, 1e-6)
+            assertEquals(100.0, Telemetry.speedHistogram(r.trace, front).sumOf { it.share }, 1e-6)
+            assertEquals(100.0, Telemetry.loadHistogram(r.trace, front, if (front) r.staticF else r.staticR).sumOf { it.share }, 1e-6)
+        }
+        val st = Telemetry.stats(r, veh)
+        with(st.splitF) { assertEquals(100.0, hsReb + lsReb + lsComp + hsComp, 1e-6) }
+        assertTrue("mittlerer Gabelweg ${st.meanTravelF}", st.meanTravelF in 20.0..60.0)
+        assertEquals(10, Telemetry.speedLabels(true).size)
+    }
 }
