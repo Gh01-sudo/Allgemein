@@ -51,6 +51,8 @@ import de.k7labor.fahrwerk.physics.fmt
 import de.k7labor.fahrwerk.physics.Vehicle
 import de.k7labor.fahrwerk.ui.bike.BikePart
 import de.k7labor.fahrwerk.ui.bike.BikeScene
+import de.k7labor.fahrwerk.ui.bike.Bike3DScene
+import de.k7labor.fahrwerk.ui.bike.View3D
 import de.k7labor.fahrwerk.ui.bike.Knob
 import de.k7labor.fahrwerk.ui.bike.PartChips
 import de.k7labor.fahrwerk.ui.bike.PartPanel
@@ -103,6 +105,8 @@ private fun DriveRig(vm: LabViewModel) {
     var exaggerate by rememberSaveable { mutableStateOf(false) }
     var rate by rememberSaveable { mutableFloatStateOf(0.25f) }
     var technical by rememberSaveable { mutableStateOf(false) }
+    var threeD by rememberSaveable { mutableStateOf(false) }
+    var orbit by remember { mutableStateOf(View3D.THREE_Q.orbit) }
     var ghostOn by rememberSaveable { mutableStateOf(true) }
     var selName by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = selName?.let { n -> BikePart.entries.firstOrNull { it.name == n } }
@@ -160,15 +164,25 @@ private fun DriveRig(vm: LabViewModel) {
                     val drawn = if (exaggerate) SceneState.fromTrace(res, frame, k) else real
                     val ghost = if (ghostOn && sres != null) stockVeh to SceneState.fromTrace(sres, frameAt(sres.trace.t, sres.trace.size, tPlay), k) else null
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                        SegmentedButton(selected = !technical, onClick = { technical = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Außen") }
-                        SegmentedButton(selected = technical, onClick = { technical = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Technik") }
+                        SegmentedButton(selected = !threeD && !technical, onClick = { threeD = false; technical = false }, shape = SegmentedButtonDefaults.itemShape(0, 3)) { Text("Außen") }
+                        SegmentedButton(selected = !threeD && technical, onClick = { threeD = false; technical = true }, shape = SegmentedButtonDefaults.itemShape(1, 3)) { Text("Technik") }
+                        SegmentedButton(selected = threeD, onClick = { threeD = true }, shape = SegmentedButtonDefaults.itemShape(2, 3)) { Text("3D") }
                     }
-                    BikeScene(
-                        veh, drawn, real, res.road, k, ghost, technical, selected, { selName = it?.name },
-                        onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
-                        exaggerated = exaggerate
-                    )
-                    SceneHint("Bauteil oder weißen Einsteller antippen · waagrecht wischen = Zeit · zwei Finger = Zoom")
+                    if (threeD) {
+                        Bike3DScene(veh, drawn, { x -> res.road(x) * k }, orbit, { orbit = it }, technical, selected, { selName = it?.name }, exaggerated = exaggerate)
+                        SceneHint("Ein Finger dreht · zwei Finger = Abstand · Bauteil antippen · doppelt tippen = zurück")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (v in View3D.entries) FilterChip(selected = orbit == v.orbit, onClick = { orbit = v.orbit }, label = { Text(v.label) })
+                            FilterChip(selected = technical, onClick = { technical = !technical }, label = { Text("Durchsichtig") })
+                        }
+                    } else {
+                        BikeScene(
+                            veh, drawn, real, res.road, k, ghost, technical, selected, { selName = it?.name },
+                            onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
+                            exaggerated = exaggerate
+                        )
+                        SceneHint("Bauteil oder weißen Einsteller antippen · waagrecht wischen = Zeit · zwei Finger = Zoom")
+                    }
                     Slider(value = tPlay.coerceIn(0f, tMax), onValueChange = { tPlay = it; playing = false }, valueRange = 0f..tMax,
                         modifier = Modifier.semantics { contentDescription = "Zeitleiste"; stateDescription = "${fmt(tPlay.toDouble(), 2)} von ${fmt(tMax.toDouble(), 2)} Sekunden" })
                     val dtS = if (tr.size > 1) tr.t[1] - tr.t[0] else 0.01f

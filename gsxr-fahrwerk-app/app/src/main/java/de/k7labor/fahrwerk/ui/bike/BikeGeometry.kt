@@ -30,7 +30,9 @@ data class SceneState(
     val sFmm: Double, val xRmm: Double,
     val fzF: Double, val fzR: Double, val fxF: Double, val fxR: Double,
     val speedKmh: Double, val t: Double, val leanDeg: Double,
-    val pitchDeg: Double
+    val pitchDeg: Double,
+    /** Lenkwinkel ° (+ = links), aus dem räumlichen Kurvenmodell; sonst 0. */
+    val steerDeg: Double = 0.0
 ) {
     companion object {
         /** Ein Bild aus dem Verlauf. Mit Faktor k > 1 wird die Bewegung um den Startwert herum vergrößert. */
@@ -42,7 +44,7 @@ data class SceneState(
                 tr.qx[i].toDouble(), ex(tr.qz), ex(tr.qth), ex(tr.qs), ex(tr.qphi),
                 tr.sF[i].toDouble(), tr.xR[i].toDouble(),
                 tr.fzF[i].toDouble(), tr.fzR[i].toDouble(), tr.fxF[i].toDouble(), tr.fxR[i].toDouble(),
-                tr.speed[i].toDouble(), tr.t[i].toDouble(), tr.lean[i].toDouble(), tr.pitch[i].toDouble()
+                tr.speed[i].toDouble(), tr.t[i].toDouble(), tr.lean[i].toDouble(), tr.pitch[i].toDouble(), tr.steer[i].toDouble()
             )
         }
 

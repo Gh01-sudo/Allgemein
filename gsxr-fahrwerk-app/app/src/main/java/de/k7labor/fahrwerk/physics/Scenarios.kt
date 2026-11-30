@@ -71,7 +71,7 @@ data class VehKpi(
     val wheelieMs: Double, val spinMs: Double, val distance: Double, val vEnd: Double,
     /** Kurve: größte Haftungsausnutzung, Zeit am Limit, Abweichung von der Soll-Schräglage, Sturz. */
     val latUseMax: Double = 0.0, val slideMs: Double = 0.0, val leanDev: Double = 0.0, val crash: Boolean = false,
-    /** Lenkimpuls: größter Lenkausschlag nach dem Impuls (°) und was davon nach 0,5–1 s noch übrig ist (°). */
+    /** Lenkimpuls: größter Lenkausschlag nach dem Impuls bis zur Übernahme durch den Fahrer (°) und was davon nach 0,5–1 s noch übrig ist (°). */
     val steerPeak: Double = 0.0, val steerRest: Double = 0.0,
     /** Größte Schräglage im Verlauf (°, Betrag). */
     val maxLean: Double = 0.0,
@@ -146,7 +146,9 @@ class ScenarioDef(
     /** Räumliches Kurvenmodell mitrechnen. */
     val lateral: Boolean = false,
     /** Lenkmoment von außen (Nm), statt Fahrer-Regler; null = Regler hält die Soll-Schräglage. */
-    val steerPulse: ((Double) -> Double)? = null
+    val steerPulse: ((Double) -> Double)? = null,
+    /** Rechendauer (s); länger als [T_SIM], wenn das Ereignis so spät endet, dass sonst kein Ausschwingen mehr bleibt. */
+    val tSim: Double = T_SIM
 )
 
 const val PULSE_FREE = 1.3
@@ -198,11 +200,14 @@ fun scenarioDef(id: ScenarioId, v: Double, xFront0: Double, xRear0: Double, mu: 
             val dc = xFront0 + max(v * (rmp + 0.7), 8.0)   // Wellen, wenn die Schräglage steht
             val l = 1.0
             val bump = { x: Double -> if (x in 0.0..l) 0.015 * (1 - cos(2 * PI * x / l)) / 2 else 0.0 }
+            val tEnd = max(2.4, (dc + max(v * 0.35, 4.0) + l + wbm - xFront0) / v)
             ScenarioDef(
                 { x -> (bump(x - dc) + bump(x - dc - max(v * 0.35, 4.0))) * cos(lean) },
-                max(2.4, (dc + max(v * 0.35, 4.0) + l + wbm - xFront0) / v),
+                tEnd,
                 lean = { t -> lean * smooth((t - 0.2) / rmp) },
-                lateral = true
+                lateral = true,
+                // die Wellen kommen erst nach dem Einlenken (bis 3,2 s): danach noch 0,6 s Ausschwingen rechnen
+                tSim = max(T_SIM, tEnd + 0.6)
             )
         }
         ScenarioId.PULSE -> {
@@ -249,7 +254,7 @@ fun runScenario(id: ScenarioId, st: Setup, speedKmh: Double, cal: Calibration, d
     var useMax = 0.0
     val leanTarget = sc.lean(1e9)
 
-    val nSteps = Math.round(T_SIM / dt).toInt()
+    val nSteps = Math.round(sc.tSim / dt).toInt()
     val rec = Math.round(REC * DT / dt).toInt().coerceAtLeast(1)
     val tr = Trace(nSteps / rec + 1)
     val mTot = veh.mTotal
@@ -364,7 +369,8 @@ fun runScenario(id: ScenarioId, st: Setup, speedKmh: Double, cal: Calibration, d
         for (i in 0 until tr.size) {
             val a = abs(tr.steer[i].toDouble())
             leanMax = max(leanMax, abs(tr.lean[i].toDouble()))
-            if (tr.t[i] > 0.5f && abs(tr.lean[i]) < 59f) peak = max(peak, a)
+            // nur die freie Antwort (Hände locker); danach lenkt der Fahrer selbst, um das Motorrad zu fangen
+            if (tr.t[i] > 0.5f && tr.t[i] < PULSE_FREE.toFloat() && abs(tr.lean[i]) < 59f) peak = max(peak, a)
             if (tr.t[i] in (PULSE_FREE - 0.5).toFloat()..PULSE_FREE.toFloat()) rest = max(rest, a)
         }
         vk = vk.copy(latUseMax = useMax, slideMs = slide, leanDev = leanDev, crash = crashed, steerPeak = peak, steerRest = rest, maxLean = leanMax, leanTarget = abs(leanTarget) / DEG)
@@ -398,10 +404,12 @@ private fun axleKpi(tr: Trace, x: FloatArray, fz: FloatArray, travel: Double, st
     val fin = x[n - 1].toDouble()
     var settle = 0.0
     for (i in n - 1 downTo iE) if (abs(x[i] - fin) > 1.5) { settle = tr.t[i] - tEnd; break }
+    // Ohne Ausschwingfenster (Ereignis bis zum Ende, z. B. Landstraße) gibt es kein Überschwingen; sonst zählte nur der letzte Messwert
+    val window = tr.t[n - 1] - tEnd > 0.05
     return AxleKpi(
         usage = mx / travel, maxX = mx, minX = mn, static = static,
         bottom = mx > travel - 3, topout = mn < 1.0, cv = sqrt(f2 / max(cnt, 1)) / static, liftMs = lift,
-        settle = max(0.0, settle), over = max(0.0, x0 - minAfter)
+        settle = max(0.0, settle), over = if (window) max(0.0, x0 - minAfter) else 0.0
     )
 }
 

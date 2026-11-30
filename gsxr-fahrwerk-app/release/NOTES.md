@@ -1,18 +1,20 @@
-K7 Fahrwerkslabor 1.3.0 für Android 12 bis 17
+K7 Fahrwerkslabor 1.4.0 für Android 12 bis 17
 
-Neu in 1.3.0: echte Kurvenfahrt, Lenkung und Fahrstabilität
-- Räumliches Modell für Kurven: Rahmen mit Fahrer, Lenkung, Vorderrad und Hinterrad mit Schräglage, Lenkwinkel, Gieren und Kreiselkräften der Räder. Reifen mit Seitenkraft aus Schräglauf und Sturz, Einlauflänge, Rückstellmoment und Reibungsellipse (Längs- und Seitenkraft teilen sich die Haftung). Lenkanschlag ±30°.
-- Geregelter Fahrer: lenkt mit Gegenlenken ein und hält die Schräglage. Die Ziel-Schräglage richtet sich nach Reibwert, Reifentemperatur und Tempo (bei hohem Tempo braucht das Hinterrad Haftung gegen den Luftwiderstand), höchstens 40°.
-- Neue Fahrsituation „Kurve mit Wellen“ (zwei 15-mm-Wellen in voller Schräglage) mit Diagrammen für Schräglage, Lenkwinkel, Lenkmoment, Haftungsausnutzung und Schräglaufwinkel.
-- Neue Fahrsituation „Lenkimpuls“: kurzer Schlag auf den Lenker, danach Hände locker. Zeigt, wie schnell Pendeln und Lenkerschlagen abklingen.
-- Neues Register Prüfstand → Lenkung: Dämpfung und Frequenz von Pendeln (Weave) und Lenkerschlagen (Wobble) von 20 bis 290 km/h, Aktuell gegen Serie, mit und ohne Lenkungsdämpfer.
-- Datenlogger mit 6 zusätzlichen Kanälen in den Kurven-Situationen (Schräglage, Lenkwinkel, Lenkmoment, Giergeschwindigkeit, Haftungsausnutzung vorn und hinten).
-- Registerleiste im Prüfstand ist jetzt waagrecht wischbar, damit alle 6 Register bei schmalen Handys lesbar bleiben.
-- Neue Selbstprüfungen (Eigenformen bei 100 km/h, Lenkungsdämpfer, Kurve) und 8 neue Tests.
+Neu in 1.4.0: frei drehbare 3D-Ansicht
+- Prüfstand → Fahrt → „3D“: Das Motorrad als räumliches Modell aus der echten Geometrie (Räder mit Felgen und Bremsscheiben, Upside-down-Gabel, Brückenrahmen, Schwinge, Federbein mit Umlenkung, Kette, Motor, Auspuff, Verkleidung, Fahrer und Sozius).
+- Licht von schräg vorn oben mit Glanz auf Lack und Metall, Schatten auf der Fahrbahn, Fahrbahn mit Höhenprofil und Markierungen (Rechtsverkehr).
+- Alles bewegt sich aus der Simulation: Federwege, Nicken, Schräglage und Lenkeinschlag (der Fahrer hält den Lenker und lenkt mit).
+- Ein Finger dreht die Ansicht, zwei Finger ändern den Abstand, doppelt tippen setzt zurück. 7 feste Blickwinkel (Schräg vorn, Links, Rechts, Vorn, Hinten, Oben, Verfolger) und „Durchsichtig“, um Gabel, Federbein und Rahmen hinter der Verkleidung zu sehen. Bauteile lassen sich auch in 3D antippen.
 
-Installation: Die Datei `K7-Fahrwerkslabor-1.3.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Sie installiert sich über Version 1.2.0, gespeicherte Setups bleiben erhalten.
+Ebenfalls enthalten (noch nicht veröffentlicht gewesen):
+- 1.3.0: räumliches Kurvenmodell mit Schräglage, Lenkung, Kreiselkräften und Seitenführung der Reifen; geregelter Fahrer; Fahrsituationen „Kurve mit Wellen“ und „Lenkimpuls“; Register „Lenkung“ mit Pendeln und Lenkerschlagen über dem Tempo.
+- 1.2.0: Reibung in Gabel und Federbein, Dämpfer als echtes Ventil (Bypass und Shim-Paket), Reifentemperatur mit Warmdruck, Datenlogger.
 
-Prüfsumme (SHA-256) der APK: 643a0c18abe0e5cc47519b7e81eb50969bfddc579c7304c5d24245cda26f7c9a
+Korrekturen aus der Code-Prüfung: Die Kurve läuft jetzt bis 0,6 s nach der letzten Welle (die Simulation ist darum je nach Tempo 3,2 bis 3,8 s lang), der Lenkimpuls misst den Ausschlag nur in der Phase mit lockeren Händen, und auf der Landstraße entfällt eine zufällige Überschwing-Wertung am Ende.
+
+Installation: Die Datei `K7-Fahrwerkslabor-1.4.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Sie installiert sich über jede frühere Version, gespeicherte Setups bleiben erhalten.
+
+Prüfsumme (SHA-256) der APK: 8eeed0d20683d1d5413746c1ed6ad4c837c3eb0c5de4bce212b13b3f2ebf956d
 Signaturzertifikat (SHA-256): 3df05b07fef6d91752b87eefc545f59735118a8fed45dddd3c5c16b470e27bb8
 
-Wichtig: Massen, Trägheiten, Reifen-Seitenkennwerte und Lenkungsdämpfer sind Annahmen (alle im Register „Daten → Annahmen“). Rahmen und Gabel sind seitlich unendlich steif gerechnet: Echte Motorräder pendeln bei hohem Tempo eher früher. Das Modell ist eine fundierte Schätzung, keine Messung. Fahrwerk immer in kleinen Schritten ändern und vorsichtig probefahren.
+Wichtig: Die 3D-Formen der Verkleidung sind vereinfacht nachgebildet; Maße der Fahrwerksteile stammen aus dem Rechenmodell. Massen, Reifen- und Dämpferwerte sind Annahmen (Register „Daten → Annahmen“). Das Modell ist eine fundierte Schätzung, keine Messung.

@@ -75,6 +75,15 @@ class LateralTest {
         }
     }
 
+    @Test fun cornerSimulatesBothBumpsAndSettling() {
+        // die Wellen liegen nach dem Einlenken; der Verlauf muss danach noch ein Ausschwingfenster haben
+        for (v in listOf(30.0, 250.0)) {
+            val r = runScenario(ScenarioId.CORNER, Setup.STOCK, v, Physics.calibration)
+            val tEndTrace = r.trace.t[r.trace.size - 1]
+            assertTrue("Verlauf bis $tEndTrace s, Wellen bis ${r.tEnd} s bei $v km/h", tEndTrace >= r.tEnd + 0.5)
+        }
+    }
+
     @Test fun cornerNoCrashAcrossSpeedsProfilesAndTyreTemps() {
         val cases = Profile.entries.map { Setup.STOCK.copy(profile = it) } +
             listOf(Setup.STOCK.with("tT", 10.0), Setup.STOCK.with("rider", 140.0).with("passenger", 110.0).with("luggage", 15.0))
@@ -98,6 +107,10 @@ class LateralTest {
             assertFalse("Sturz bei $v km/h", r.veh.crash)
             assertTrue("Ausschlag bei $v km/h: ${r.veh.steerPeak}", r.veh.steerPeak > 0.05)
             assertTrue("Rest bei $v km/h: ${r.veh.steerRest} von ${r.veh.steerPeak}", r.veh.steerRest < 0.6 * r.veh.steerPeak)
+            // Ausschlag nur aus der freien Phase, nicht aus dem Gegenlenken des Fahrers nach der Übernahme
+            var free = 0.0
+            for (i in 0 until r.trace.size) if (r.trace.t[i] > 0.5f && r.trace.t[i] < PULSE_FREE.toFloat()) free = max(free, abs(r.trace.steer[i].toDouble()))
+            assertEquals("Ausschlag bis zur Übernahme bei $v km/h", free, r.veh.steerPeak, 1e-6)
             var lean = 0.0
             for (i in 0 until r.trace.size) lean = max(lean, abs(r.trace.lean[i].toDouble()))
             assertTrue("Schräglage bleibt klein bei $v km/h: $lean", lean < 15.0)

@@ -231,9 +231,12 @@ fun StackedLogger(lanes: List<Lane>, cursor: Double, x0: Double, x1: Double, onC
     val laneH = 62.dp
     val axisH = 22.dp
     val cb by rememberUpdatedState(onCursor)
+    // die Gesten laufen mit pointerInput(Unit) weiter: Zeitbereich immer aktuell lesen (Kurve rechnet länger als 3 s)
+    val curX0 by rememberUpdatedState(x0)
+    val curX1 by rememberUpdatedState(x1)
     var plotL by remember { mutableFloatStateOf(0f) }
     var plotW by remember { mutableFloatStateOf(1f) }
-    fun pick(px: Float) { if (plotW > 0) cb(x0 + (x1 - x0) * ((px - plotL) / plotW).coerceIn(0f, 1f)) }
+    fun pick(px: Float) { if (plotW > 0) cb(curX0 + (curX1 - curX0) * ((px - plotL) / plotW).coerceIn(0f, 1f)) }
     val desc = "Datenlogger mit ${lanes.size} Kanälen, Cursor bei ${fmt(cursor, 2)} s: " + lanes.joinToString("; ") { l ->
         "${l.label} ${l.series.firstOrNull()?.let { s -> valueAt(s, cursor)?.let { fmt(it, l.decimals) } } ?: "–"} ${l.unit}"
     }

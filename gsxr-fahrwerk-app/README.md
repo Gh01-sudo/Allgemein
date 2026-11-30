@@ -4,14 +4,14 @@ Fahrwerksprüfstand für die **Suzuki GSX-R 1000 K7 (2007–2008)** als native A
 
 ## Installation
 
-Die fertige APK liegt unter [`release/K7-Fahrwerkslabor-1.3.0.apk`](release/) und als GitHub-Release `fahrwerk-app-v1.3.0`. Auf dem Handy öffnen und die Installation aus dieser Quelle erlauben.
+Die fertige APK liegt unter [`release/K7-Fahrwerkslabor-1.4.0.apk`](release/) und als GitHub-Release `fahrwerk-app-v1.4.0`. Auf dem Handy öffnen und die Installation aus dieser Quelle erlauben.
 
 ## Was die App kann
 
 | Bereich | Inhalt |
 |---|---|
 | **Setup** | Beladung, Reifentemperatur, alle Einsteller an Gabel und Federbein, Reifendruck, Federtausch, Einsatzprofil. Gesamtnote und Teilnoten, Hinweise, Empfehlung mit Vorschau. |
-| **Prüfstand** | Fahrten (Kante, Schlagloch, Wellen, Bremsen 0,8 g, Vollbremsung, Beschleunigen, Kurve bis 40° mit Gegenlenken, Lenkimpuls, Landstraße nach ISO 8608), Datenlogger (alle Kanäle mit gemeinsamem Cursor, Verteilungen von Federweg, Geschwindigkeit und Radlast, Vergleich mit Serie oder gespeicherten Setups), Rüttelprüfstand (Frequenzgang 0,5–25 Hz, Hub ±3/10/20 mm), Dämpferprüfstand (Ventilkennlinie mit Knie und Kavitation, Schleifen), Federprüfstand, Lenkung (Pendeln und Lenkerschlagen über dem Tempo, mit und ohne Lenkungsdämpfer). |
+| **Prüfstand** | Ansicht seitlich (außen oder Technik) oder frei drehbar in 3D mit Licht, Schatten, Schräglage und Lenkeinschlag (7 Blickwinkel, durchsichtige Verkleidung, Bauteile antippen); Fahrten (Kante, Schlagloch, Wellen, Bremsen 0,8 g, Vollbremsung, Beschleunigen, Kurve bis 40° mit Gegenlenken, Lenkimpuls, Landstraße nach ISO 8608), Datenlogger (alle Kanäle mit gemeinsamem Cursor, Verteilungen von Federweg, Geschwindigkeit und Radlast, Vergleich mit Serie oder gespeicherten Setups), Rüttelprüfstand (Frequenzgang 0,5–25 Hz, Hub ±3/10/20 mm), Dämpferprüfstand (Ventilkennlinie mit Knie und Kavitation, Schleifen), Federprüfstand, Lenkung (Pendeln und Lenkerschlagen über dem Tempo, mit und ohne Lenkungsdämpfer). |
 | **Werkstatt** | Durchhang messen und auswerten, Diagnose nach Fahrgefühl mit konkreten Änderungen. |
 | **Setups** | Speichern, vergleichen, als Datei oder Text exportieren und importieren. |
 | **Daten** | Datenblatt mit Quellen und Status, Modellannahmen, Selbstprüfungen, Grenzen des Modells. |
@@ -44,7 +44,7 @@ Ebenes Mehrkörpermodell mit Zeitschritt 0,2 ms:
 Voraussetzungen: JDK 21 und Android SDK (Platform 37).
 
 ```bash
-./gradlew testDebugUnitTest   # 40 Physik-, Kurven-, Daten- und Geometrietests, Bildschirm-Test mit Robolectric
+./gradlew testDebugUnitTest   # 49 Physik-, Kurven-, Daten-, Geometrie- und 3D-Tests, Bildschirm-Test mit Robolectric
 ./gradlew assembleDebug       # Debug-APK
 ```
 
