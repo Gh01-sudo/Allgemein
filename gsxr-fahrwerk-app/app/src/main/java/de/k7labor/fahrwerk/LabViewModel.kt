@@ -20,6 +20,8 @@ import de.k7labor.fahrwerk.physics.RunAll
 import de.k7labor.fahrwerk.physics.ScenarioId
 import de.k7labor.fahrwerk.physics.Setup
 import de.k7labor.fahrwerk.physics.ShakeMode
+import de.k7labor.fahrwerk.physics.Stability
+import de.k7labor.fahrwerk.physics.StabilityAnalysis
 import de.k7labor.fahrwerk.physics.fmt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -88,6 +90,14 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
     private val _frfBusy = MutableStateFlow(false)
     val frfBusy = _frfBusy.asStateFlow()
 
+    // Stabilitätsanalyse (Pendeln, Lenkerschlagen): nur rechnen, wenn die Ansicht offen ist
+    val stabActive = MutableStateFlow(false)
+    val stabDamper = MutableStateFlow(true)
+    private val _stab = MutableStateFlow<Pair<Stability, Stability>?>(null)
+    val stab = _stab.asStateFlow()
+    private val _stabBusy = MutableStateFlow(false)
+    val stabBusy = _stabBusy.asStateFlow()
+
     // Empfehlung als Vorschau (erst nach Bestätigung übernehmen, Review-Punkt 17)
     private val _recommendation = MutableStateFlow<Physics.Recommendation?>(null)
     val recommendation = _recommendation.asStateFlow()
@@ -137,6 +147,18 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
                     Rig.shake(s, m, amp, cancelled = cancelled) to Rig.shake(s.toStockKeepLoad(), m, amp, cancelled = cancelled)
                 }
                 if (!cancelled()) { _frf.value = r; _frfBusy.value = false }
+            }
+        }
+        viewModelScope.launch {
+            combine(_setup, stabDamper, stabActive) { s, d, a -> Triple(s, d, a) }.debounce(250).collectLatest { (s, d, a) ->
+                if (!a) return@collectLatest
+                _stabBusy.value = true
+                val job = currentCoroutineContext()[Job]
+                val cancelled = { job?.isActive == false }
+                val r = withContext(Dispatchers.Default) {
+                    StabilityAnalysis.run(s, d, cancelled = cancelled) to StabilityAnalysis.run(s.toStockKeepLoad(), d, cancelled = cancelled)
+                }
+                if (!cancelled()) { _stab.value = r; _stabBusy.value = false }
             }
         }
         viewModelScope.launch {

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import de.k7labor.fahrwerk.MainActivity
@@ -79,6 +80,14 @@ class ScreenshotTest {
         rule.onNodeWithText("Rütteln").performClick()
         pump(80, 400)
         shot("5-ruetteln")
+        rule.onNodeWithText("Lenkung").performSemanticsAction(SemanticsActions.OnClick)
+        pump(40, 400)
+        shot("5b-lenkung")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(3); pump(2); shot("5c-lenkung-kennwerte")
+        rule.onNodeWithText("Fahrt").performSemanticsAction(SemanticsActions.OnClick); pump(2)
+        rule.onAllNodesWithText("Kurve")[0].performClick(); pump(10, 400)
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(1); pump(4); shot("2h-kurve")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(5); pump(2); shot("2i-kurve-lenkung")
         rule.onNodeWithText("Werkstatt").performClick(); pump(2); shot("6-durchhang")
         rule.onNodeWithText("Diagnose").performClick(); pump(2); shot("7a")
         rule.onNodeWithText("Gabel taucht beim Bremsen", substring = true).performClick(); pump(2); shot("7-diagnose")

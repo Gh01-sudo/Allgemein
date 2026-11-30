@@ -181,6 +181,11 @@ object Physics {
         run.results[ScenarioId.FULLBRAKE]?.let { r ->
             if (r.veh.frontLockMs > 20 || r.veh.stoppieMs > 20) out += Note(Level.INFO, "Grenzbereich Vollbremsung 1,1 g", "Vorderrad blockiert ${fmt(r.veh.frontLockMs, 0)} ms, Hinterrad abgehoben ${fmt(r.veh.stoppieMs, 0)} ms. Die K7 hat kein ABS: Grenze liegt beim Fahrer.")
         }
+        run.results[ScenarioId.CORNER]?.let { r ->
+            if (!r.veh.crash && r.veh.leanTarget < 10) out += Note(Level.INFO, "Kaum Kurve möglich bei diesem Tempo", "Gegen den Luftwiderstand braucht das Hinterrad fast die ganze Haftung zum Antreiben (Reibwert „${p.label}“), für die Seitenführung bleibt nur ${fmt(r.veh.leanTarget, 0)}° Schräglage. Tempo senken.")
+            if (r.veh.crash) out += Note(Level.BAD, "Sturz in der Kurve", "Bei ${fmt(r.veh.leanTarget, 0)}° Schräglage reicht die Haftung nicht: Ein Reifen rutscht weg, beim Einlenken oder über den Wellen. Tempo, Reibwert („${p.label}“), Reifentemperatur, Beladung, Dämpfung und Luftdruck prüfen.")
+            else if (r.veh.slideMs > 100) out += Note(Level.WARN, "Reifen am Limit in der Kurve", "${fmt(r.veh.slideMs, 0)} ms nutzt ein Reifen die ganze Haftung, vor allem über den Wellen. Weichere Druckstufe oder etwas weniger Luftdruck halten das Rad besser am Boden.")
+        }
         run.results[ScenarioId.ACCEL]?.let { r ->
             if (r.veh.wheelieMs > 20) out += Note(Level.WARN, "Wheelie beim Beschleunigen", "Vorderrad ${fmt(r.veh.wheelieMs, 0)} ms ohne Last.")
             if (r.veh.spinMs > 20) out += Note(Level.WARN, "Hinterrad dreht durch", "${fmt(r.veh.spinMs, 0)} ms mit mehr als 25 % Schlupf.")

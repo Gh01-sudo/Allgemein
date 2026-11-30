@@ -124,6 +124,35 @@ object K7 {
     const val ROLL_HEAT = 0.6             // Anteil der Rollwiderstands-Leistung, der die Lauffläche heizt
     const val T_GAS_SHARE = 0.7           // Anteil der Luft, der die Laufflächentemperatur annimmt
 
+    // ---- Kurvenfahrt und Lenkung (Annahmen) ----
+    const val M_WHEEL_F = 10.0            // Vorderrad mit Reifen und Scheiben (Teil der 17 kg)
+    const val M_STEER_UPPER = 9.0         // Gabelbrücken, Standrohre, Lenker, Lenkungsdämpfer
+    const val STEER_UPPER_H = 0.45        // m über der Vorderachse entlang der Gabel
+    const val I_STEER_AXIS = 0.12         // kg m² Lenkung (ohne Rad) um die Lenkachse
+    const val I_STEER_TRANS = 0.9         // kg m² quer dazu
+    const val K_ROLL = 0.30               // m Trägheitsradius Rollen (Maschine + Fahrer)
+    const val K_YAW = 0.42                // m Trägheitsradius Gieren
+    const val K_XZ = 0.10                 // m: Deviationsmoment Ixz = m · 0,10²
+    const val CROWN_F = 0.060             // m Kronenradius Reifen vorn (halbe Breite ≈ 60 mm)
+    const val CROWN_R = 0.085             // m hinten
+    const val LAT_B_F = 10.0              // Magic Formula Seitenkraft: Schräglaufsteifigkeit ≈ B·C·μ ≈ 13 /rad vorn
+    const val LAT_B_R = 11.0              // ≈ 14,5 /rad hinten
+    const val LAT_C = 1.2
+    const val CAMB_B_F = 1.2              // Sturzseitenkraft ≈ 0,9 · Last je rad
+    const val CAMB_B_R = 1.1
+    const val CAMB_C = 0.7
+    const val PNEU_TRAIL = 0.025          // m Reifennachlauf (Rückstellmoment)
+    const val RELAX_LAT_F = 0.12          // m Einlauflänge seitlich
+    const val RELAX_LAT_R = 0.16
+    const val LAT_SPEED_K = 5.0           // 1/s Abgleich des Tempos mit dem ebenen Modell
+
+    /** Lenkungsdämpfer (Serie elektronisch geregelt): weich bei wenig Tempo, fester bei viel (Annahme). */
+    fun steerDamping(u: Double): Double = 3.0 + 0.12 * u.coerceIn(0.0, 80.0)
+    const val STEER_DAMP = 7.0
+    val STEER_LOCK = 30.0 * PI / 180      // Lenkeinschlag je Seite (Annahme)
+    const val LOCK_K = 3000.0             // Nm/rad Anschlagpuffer
+    const val LOCK_C = 30.0               // Nm·s/rad
+
     // ---- Antrieb ----
     val GEARS = doubleArrayOf(2.562, 2.052, 1.714, 1.500, 1.360, 1.269)   // moto-data / motorcyclespecs
     const val PRIMARY = 1.553             // Primärübersetzung (Annahme, nicht doppelt geprüft)
@@ -199,7 +228,12 @@ object K7 {
         Assumption("Ritzelposition", "75 mm vor und 5 mm über dem Schwingendrehpunkt", "Bestimmt den Kettenzug-Effekt (Anti-Squat)"),
         Assumption("Luftwiderstand", "cw·A 0,35 m², Druckpunkt 0,85 m hoch", "Halb geduckt; Auftrieb vernachlässigt"),
         Assumption("Fahrer-Regler", "Bremse 85 % vorn / 15 % hinten, kein ABS, keine Traktionskontrolle", "Die K7 hat weder ABS noch Traktionskontrolle"),
-        Assumption("Kurve", "Ebenes Modell in der Fahrzeugebene mit g/cos(Schräglage)", "Seitenkräfte und Lenkung werden nicht simuliert (folgt in 1.3)")
+        Assumption("Kurvenmodell", "Räumliches Modell mit Rahmen, Lenkung und zwei Rädern; Rahmen und Gabel unendlich steif, Fahrer starr", "Federung und Nicken kommen aus dem ebenen Modell. Ohne Rahmen- und Gabelnachgiebigkeit wird Lenkerschlagen bei hohem Tempo eher zu ungünstig berechnet"),
+        Assumption("Lenkung", "Obere Lenkungsteile 9 kg, 0,45 m über der Achse; Trägheit um die Lenkachse 0,12 kg m²; Vorderrad 10 kg", "Gabelbrücken, Standrohre, Lenker; Lenkanschlag ±30° als gedämpfter Puffer"),
+        Assumption("Fahrer in der Kurve", "Ziel-Schräglage 82 % des Haftwinkels (in engen Kehren bei 30 km/h 75 %), höchstens 40°; Antriebsbedarf gegen Luftwiderstand geht von der Seitenhaftung ab; Einlenken in 1,5 s (2,1 s bei 250 km/h)", "Geregelter Fahrer (LQR mit Integralanteil), Lenkmoment höchstens ±100 Nm; Lenken nur über den Lenker, kein Hanging-off"),
+        Assumption("Trägheit Rollen / Gieren", "Trägheitsradius 0,30 m / 0,42 m, Ixz = m · 0,1²", "Maschine mit Fahrer zusammen"),
+        Assumption("Reifen seitlich", "Schräglaufsteifigkeit ≈ 13 (vorn) / 14,5 (hinten) × Radlast je rad, Sturzseitenkraft ≈ 0,9 × Radlast je rad, Haftgrenze μ, Reibungsellipse mit der Längskraft", "Magic Formula für Motorradreifen; Kronenradius 60 / 85 mm; Einlauflänge 0,12 / 0,16 m; Reifennachlauf 25 mm"),
+        Assumption("Lenkungsdämpfer", "3 Nms/rad + 0,12 Nms/rad je m/s (≈ 11 Nms/rad bei 250 km/h)", "Serie elektronisch geregelt, Kennlinie geschätzt"),
     )
 }
 

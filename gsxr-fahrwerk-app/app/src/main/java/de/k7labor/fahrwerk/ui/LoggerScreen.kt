@@ -132,7 +132,16 @@ fun LoggerRig(vm: LabViewModel) {
             if (b != null && rT != null) list += Series(refName, rT, DoubleArray(rn) { b[it] * k }, refCol, dashed = true)
             return Lane(label, unit, d, list)
         }
-        val lanes = listOf(
+        val lateral = scen == ScenarioId.CORNER || scen == ScenarioId.PULSE
+        val latLanes = if (!lateral) emptyList() else listOf(
+            lane("Schräglage", "°", 1, tr.lean, rt?.lean, lab.extra),
+            lane("Lenkwinkel", "°", 2, tr.steer, rt?.steer, lab.front),
+            lane("Lenkmoment Fahrer", "Nm", 1, tr.steerTq, rt?.steerTq, lab.rear),
+            lane("Giergeschwindigkeit", "°/s", 1, tr.yawRate, rt?.yawRate, lab.extra),
+            lane("Haftungsausnutzung vorn", "%", 0, tr.useF, rt?.useF, lab.front, 100.0),
+            lane("Haftungsausnutzung hinten", "%", 0, tr.useR, rt?.useR, lab.rear, 100.0)
+        )
+        val lanes = latLanes + listOf(
             lane("Gabelweg", "mm", 1, tr.sF, rt?.sF, lab.front),
             lane("Gabel-Geschwindigkeit", "m/s", 2, tr.vF, rt?.vF, lab.front),
             lane("Federbein (Radweg)", "mm", 1, tr.xR, rt?.xR, lab.rear),
