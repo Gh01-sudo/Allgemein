@@ -77,6 +77,8 @@ fun Bike3DScene(
     onSelect: (BikePart?) -> Unit,
     /** Bewegung vergrößert gezeichnet (wie in der Seitenansicht vermerkt). */
     exaggerated: Boolean = false,
+    /** Krümmung der gezeichneten Fahrbahn (1/m, + = Linkskurve); 0 = gerade Straße. */
+    roadCurvature: Double = 0.0,
     modifier: Modifier = Modifier,
     height: Dp = 320.dp
 ) {
@@ -98,9 +100,9 @@ fun Bike3DScene(
         highlight = scheme.tertiary.toArgb(), accent = 0xFFE53935.toInt()
     )
     // Netz nur neu bauen, wenn sich Zustand, Straße oder Darstellung ändern: Drehen, Zoomen und Antippen rechnen nur Licht und Bild neu
-    val built = remember(veh, state, road, technical, dark) {
+    val built = remember(veh, state, road, technical, dark, roadCurvature) {
         val f = BikeFrame(veh, state)
-        f to Bike3D.build(f, state.leanDeg, state.steerDeg, road, opts)
+        f to Bike3D.build(f, state.leanDeg, state.steerDeg, road, opts, roadCurvature)
     }
     val desc = "3D-Ansicht${if (technical) " Technik" else ""}: Blick ${fmt(orbit.yawDeg, 0)}°, Höhe ${fmt(orbit.elevDeg, 0)}°, Schräglage ${fmt(state.leanDeg, 0)}°, Lenkwinkel ${fmt(state.steerDeg, 1)}°" +
         (selected?.let { ", gewählt: ${it.title}" } ?: "")

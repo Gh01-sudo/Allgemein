@@ -34,6 +34,9 @@ class Mesh(cap: Int = 4096) {
     var part = IntArray(cap); private set
     /** 0 = Fahrbahn (kein Schatten, nicht wählbar), 1 = Motorrad, 2 = Markierung auf der Fahrbahn (wie 0, aber danach gezeichnet). */
     var kind = IntArray(cap); private set
+    /** Eckennormalen für weiche Schattierung (9 Werte je Dreieck); gilt nur, wo [smooth] gesetzt ist. */
+    var nrm = DoubleArray(cap * 9); private set
+    var smooth = BooleanArray(cap); private set
     var n = 0; private set
     var curPart = -1
     var curKind = 1
@@ -44,14 +47,31 @@ class Mesh(cap: Int = 4096) {
         p[o] = ax; p[o + 1] = ay; p[o + 2] = az
         p[o + 3] = bx; p[o + 4] = by; p[o + 5] = bz
         p[o + 6] = cx; p[o + 7] = cy; p[o + 8] = cz
-        mat[n] = m; part[n] = curPart; kind[n] = curKind
+        mat[n] = m; part[n] = curPart; kind[n] = curKind; smooth[n] = false
         n++
     }
+
+    /** Dreieck mit Eckennormalen (weiche Schattierung). */
+    fun triN(a: V3, b: V3, c: V3, na: V3, nb: V3, nc: V3, m: Mat) {
+        tri(a, b, c, m)
+        setNormals(n - 1, na, nb, nc)
+    }
+
+    fun setNormals(t: Int, na: V3, nb: V3, nc: V3) {
+        val o = t * 9
+        nrm[o] = na.x; nrm[o + 1] = na.y; nrm[o + 2] = na.z
+        nrm[o + 3] = nb.x; nrm[o + 4] = nb.y; nrm[o + 5] = nb.z
+        nrm[o + 6] = nc.x; nrm[o + 7] = nc.y; nrm[o + 8] = nc.z
+        smooth[t] = true
+    }
+
+    fun quadN(a: V3, b: V3, c: V3, d: V3, na: V3, nb: V3, nc: V3, nd: V3, m: Mat) { triN(a, b, c, na, nb, nc, m); triN(a, c, d, na, nc, nd, m) }
     fun tri(a: V3, b: V3, c: V3, m: Mat) = tri(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, m)
     fun quad(a: V3, b: V3, c: V3, d: V3, m: Mat) { tri(a, b, c, m); tri(a, c, d, m) }
 
     private fun grow() {
         p = p.copyOf(p.size * 2); mat = mat.copyOf(mat.size * 2); part = part.copyOf(part.size * 2); kind = kind.copyOf(kind.size * 2)
+        nrm = nrm.copyOf(nrm.size * 2); smooth = smooth.copyOf(smooth.size * 2)
     }
 
     /** Wendet eine Abbildung auf die Dreiecke [from, until) an. */
@@ -85,15 +105,15 @@ object Shapes {
         val d = (b - a)
         if (d.len < 1e-6) return
         val (u, v) = basis(d.norm())
-        val ra = ArrayList<V3>(seg); val rb = ArrayList<V3>(seg)
+        val ra = ArrayList<V3>(seg); val rb = ArrayList<V3>(seg); val nn = ArrayList<V3>(seg)
         for (i in 0 until seg) {
             val t = 2 * PI * i / seg
             val off = u * cos(t) + v * sin(t)
-            ra += a + off * r; rb += b + off * r2
+            ra += a + off * r; rb += b + off * r2; nn += off
         }
         for (i in 0 until seg) {
             val j = (i + 1) % seg
-            m.quad(ra[i], ra[j], rb[j], rb[i], mat)
+            m.quadN(ra[i], ra[j], rb[j], rb[i], nn[i], nn[j], nn[j], nn[i], mat)
             if (caps) { m.tri(a, ra[j], ra[i], mat); m.tri(b, rb[i], rb[j], mat) }
         }
     }
@@ -109,9 +129,13 @@ object Shapes {
             val th = 2 * PI * i / nu; val ph = PI * j / nv - PI / 2
             return V3(c.x + r * sx * cos(ph) * cos(th), c.y + r * sy * cos(ph) * sin(th), c.z + r * sz * sin(ph))
         }
+        // Normale eines Ellipsoids: Gradient von (x/sx)² + (y/sy)² + (z/sz)²
+        fun nm(q: V3) = V3((q.x - c.x) / (sx * sx), (q.y - c.y) / (sy * sy), (q.z - c.z) / (sz * sz)).norm()
         for (i in 0 until nu) for (j in 0 until nv) {
             val a = pt(i, j); val b = pt(i + 1, j); val cc = pt(i + 1, j + 1); val d = pt(i, j + 1)
-            if (j == 0) m.tri(a, cc, d, mat) else if (j == nv - 1) m.tri(a, b, cc, mat) else m.quad(a, b, cc, d, mat)
+            if (j == 0) m.triN(a, cc, d, nm(a), nm(cc), nm(d), mat)
+            else if (j == nv - 1) m.triN(a, b, cc, nm(a), nm(b), nm(cc), mat)
+            else m.quadN(a, b, cc, d, nm(a), nm(b), nm(cc), nm(d), mat)
         }
     }
 
@@ -122,7 +146,11 @@ object Shapes {
             val rad = rr + rt * cos(b)
             return V3(c.x + rad * cos(a), c.y + rt * flatY * sin(b), c.z + rad * sin(a))
         }
-        for (i in 0 until nu) for (j in 0 until nv) m.quad(pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j), mat)
+        fun nm(i: Int, j: Int): V3 {
+            val a = 2 * PI * i / nu; val b = 2 * PI * j / nv
+            return V3(cos(b) * cos(a), sin(b) / flatY, cos(b) * sin(a)).norm()
+        }
+        for (i in 0 until nu) for (j in 0 until nv) m.quadN(pt(i, j), pt(i, j + 1), pt(i + 1, j + 1), pt(i + 1, j), nm(i, j), nm(i, j + 1), nm(i + 1, j + 1), nm(i + 1, j), mat)
     }
 
     /** Scheibe um eine Achse in y-Richtung (Bremsscheibe, Nabe). */
@@ -134,6 +162,53 @@ object Shapes {
      * äußerer Rand bei ±w·0,62, Deckflächen bei ±w auf den um 12 % eingezogenen Umriss. [yc] verschiebt seitlich.
      */
     fun puff(m: Mesh, outline: List<V2>, map: (V2) -> V2, w: (Double) -> Double, mat: Mat, yc: Double = 0.0, sides: Int = 0) {
+        val start = m.n
+        puffRaw(m, outline, map, w, mat, yc, sides)
+        autoSmooth(m, start, m.n, 70.0)
+    }
+
+    /**
+     * Weiche Eckennormalen für [from, until): Ecken an derselben Stelle mitteln die Flächennormalen,
+     * solange die Flächen weniger als [creaseDeg] gegeneinander geknickt sind (schärfere Kanten bleiben hart).
+     */
+    fun autoSmooth(m: Mesh, from: Int, until: Int, creaseDeg: Double) {
+        val cnt = until - from
+        if (cnt <= 0) return
+        val fn = DoubleArray(cnt * 3)
+        val p = m.p
+        for (t in 0 until cnt) {
+            val o = (from + t) * 9
+            val ux = p[o + 3] - p[o]; val uy = p[o + 4] - p[o + 1]; val uz = p[o + 5] - p[o + 2]
+            val vx = p[o + 6] - p[o]; val vy = p[o + 7] - p[o + 1]; val vz = p[o + 8] - p[o + 2]
+            val nx = uy * vz - uz * vy; val ny = uz * vx - ux * vz; val nz = ux * vy - uy * vx
+            val l = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-14)
+            fn[t * 3] = nx / l; fn[t * 3 + 1] = ny / l; fn[t * 3 + 2] = nz / l
+        }
+        // Ecken nach Lage gruppieren (auf 1 mm gerundet, je Achse 21 Bit: ±1 km, eindeutig ohne Hash-Kollisionen)
+        val groups = HashMap<Long, MutableList<Int>>()
+        val off = 1L shl 20; val mask = (1L shl 21) - 1
+        fun key(o: Int): Long {
+            val qx = (Math.round(p[o] * 1e3) + off) and mask; val qy = (Math.round(p[o + 1] * 1e3) + off) and mask; val qz = (Math.round(p[o + 2] * 1e3) + off) and mask
+            return (qx shl 42) or (qy shl 21) or qz
+        }
+        for (t in 0 until cnt) for (k in 0 until 3) groups.getOrPut(key((from + t) * 9 + k * 3)) { ArrayList(6) } += t
+        val cosC = cos(creaseDeg * PI / 180)
+        for (t in 0 until cnt) {
+            val o = (from + t) * 9
+            for (k in 0 until 3) {
+                var sx = 0.0; var sy = 0.0; var sz = 0.0
+                for (u in groups[key(o + k * 3)]!!) {
+                    val d = fn[t * 3] * fn[u * 3] + fn[t * 3 + 1] * fn[u * 3 + 1] + fn[t * 3 + 2] * fn[u * 3 + 2]
+                    if (d >= cosC) { sx += fn[u * 3]; sy += fn[u * 3 + 1]; sz += fn[u * 3 + 2] }
+                }
+                val l = sqrt(sx * sx + sy * sy + sz * sz).coerceAtLeast(1e-14)
+                m.nrm[o + k * 3] = sx / l; m.nrm[o + k * 3 + 1] = sy / l; m.nrm[o + k * 3 + 2] = sz / l
+            }
+            m.smooth[from + t] = true
+        }
+    }
+
+    private fun puffRaw(m: Mesh, outline: List<V2>, map: (V2) -> V2, w: (Double) -> Double, mat: Mat, yc: Double, sides: Int) {
         val n = outline.size
         if (n < 3) return
         // gegen den Uhrzeigersinn ordnen (für einheitliche Außennormalen)
@@ -267,7 +342,11 @@ object Bike3D {
         val roadAsphalt: Int, val roadLine: Int, val highlight: Int, val accent: Int
     )
 
-    fun build(f: BikeFrame, leanDeg: Double, steerDeg: Double, road: (Double) -> Double, o: Options): Mesh {
+    /**
+     * @param curvature Bahnkrümmung 1/m (+ = Linkskurve) aus Giergeschwindigkeit / Tempo: Die Fahrbahn biegt sich
+     * als Kreisbogen um das Motorrad, das selbst tangential zur Bahn steht.
+     */
+    fun build(f: BikeFrame, leanDeg: Double, steerDeg: Double, road: (Double) -> Double, o: Options, curvature: Double = 0.0): Mesh {
         val m = Mesh()
         val veh = f.veh
         val c = BikeColors(accent = androidx.compose.ui.graphics.Color(o.accent), front = androidx.compose.ui.graphics.Color.Blue, rear = androidx.compose.ui.graphics.Color.Red, highlight = androidx.compose.ui.graphics.Color.Yellow, text = androidx.compose.ui.graphics.Color.Black)
@@ -302,7 +381,7 @@ object Bike3D {
         // ---- Fahrbahn: Streifen mit Höhenprofil, Rechtsverkehr (y nach links): Randlinie rechts, Mittellinie links gestrichelt (wandert mit der Fahrt) ----
         m.curKind = 0; m.curPart = -1
         run {
-            val x0 = f.pivot.x - 7.0; val x1 = f.pivot.x + 9.0
+            val x0 = f.pivot.x - 10.0; val x1 = f.pivot.x + 30.0   // weit genug voraus, damit man die Kurve kommen sieht
             val asphalt = Mat(o.roadAsphalt, 0.05, 6.0)
             val line = Mat(o.roadLine, 0.1, 8.0)
             val shoulder = Mat(0xFF7A8C6A.toInt(), 0.02, 4.0)
@@ -329,6 +408,7 @@ object Bike3D {
                 x += step
             }
         }
+        bendRoad(m, 0, m.n, (f.frontAxle.x + f.rearAxle.x) / 2, curvature)
         m.curKind = 1
         val bikeStart = m.n
 
@@ -472,7 +552,7 @@ object Bike3D {
         val rimR = 0.2159
         val rt = (r - rimR) * 0.55
         Shapes.torus(m, c, r - rt, rt, tyre, 36, 10, flatY = half / rt)
-        Shapes.torus(m, c, rimR - 0.008, 0.012, rim, 32, 5, flatY = half * 0.9 / 0.012)
+        Shapes.torus(m, c, rimR - 0.008, 0.012, rim, 32, 8, flatY = half * 0.9 / 0.012)
         Shapes.tube(m, c + V3(0.0, -half * 0.9, 0.0), c + V3(0.0, half * 0.9, 0.0), 0.045, rim, 12)          // Nabe
         for (k in 0 until 3) for (sp in intArrayOf(-1, 1)) {
             // Dreispeichen-Felge, doppelt (wie Serie), dreht mit
@@ -514,6 +594,16 @@ object Bike3D {
         Shapes.sphere(m, head.at(0.0) + V3(fwd.x, 0.0, fwd.z) * 0.07 + V3(0.0, 0.0, 0.01), 0.075, visor, 12, 6, 0.9, 1.4, 0.65)
     }
 
+    /** Gerade Fahrbahn (x = Weg, y = quer) auf einen Kreisbogen der Krümmung k legen, Tangente bei x = x0 entlang +x. */
+    fun bendRoad(m: Mesh, from: Int, until: Int, x0: Double, k: Double) {
+        if (abs(k) < 1e-5) return
+        m.transform(from, until) { p, i ->
+            val th = k * (p[i] - x0); val y = p[i + 1]
+            p[i] = x0 + sin(th) / k - y * sin(th)
+            p[i + 1] = (1 - cos(th)) / k + y * cos(th)
+        }
+    }
+
     fun rot(p: V3, o: V3, axis: V3, a: Double): V3 {
         val v = p - o
         val c = cos(a); val s = sin(a)
@@ -532,6 +622,31 @@ object Bike3D {
             p[i + 1] = o.y + vy * c + cy * s + k.y * dt
             p[i + 2] = o.z + vz * c + cz * s + k.z * dt
         }
+        // Eckennormalen mitdrehen (ohne Verschiebung)
+        val nr = m.nrm
+        for (t in from until until) if (m.smooth[t]) for (j in 0 until 3) {
+            val i = t * 9 + j * 3
+            val vx = nr[i]; val vy = nr[i + 1]; val vz = nr[i + 2]
+            val cx = k.y * vz - k.z * vy; val cy = k.z * vx - k.x * vz; val cz = k.x * vy - k.y * vx
+            val dt = (k.x * vx + k.y * vy + k.z * vz) * (1 - c)
+            nr[i] = vx * c + cx * s + k.x * dt; nr[i + 1] = vy * c + cy * s + k.y * dt; nr[i + 2] = vz * c + cz * s + k.z * dt
+        }
+    }
+
+    /** Farbe für eine Normale: Himmel (oben heller), Sonne, Glanzlicht, leichter Randlichtsaum. */
+    private fun shade(nx: Double, ny: Double, nz: Double, wx: Double, wy: Double, wz: Double, r: Double, g: Double, b: Double, mat: Mat, road: Boolean): Int {
+        val dif = max(0.0, nx * SUN.x + ny * SUN.y + nz * SUN.z)
+        val amb = 0.38 + 0.17 * nz
+        var hx = SUN.x + wx; var hy = SUN.y + wy; var hz = SUN.z + wz
+        val hl = sqrt(hx * hx + hy * hy + hz * hz); hx /= hl; hy /= hl; hz /= hl
+        val spec = if (dif > 0 && !road) mat.spec * max(0.0, nx * hx + ny * hy + nz * hz).pow(mat.shine) else 0.0
+        val facing = (nx * wx + ny * wy + nz * wz).coerceIn(0.0, 1.0)
+        val rim = if (road) 0.0 else 0.12 * (1 - facing).pow(3.0)   // nicht auf der Fahrbahn: sonst Streifen
+        val k = amb + 0.78 * dif
+        val cr = (r * k + spec + rim).coerceIn(0.0, 1.0)
+        val cg = (g * k + spec + rim).coerceIn(0.0, 1.0)
+        val cb = (b * k + spec + rim).coerceIn(0.0, 1.0)
+        return ((mat.a * 255).toInt() shl 24) or ((cr * 255).toInt() shl 16) or ((cg * 255).toInt() shl 8) or (cb * 255).toInt()
     }
 
     /** Vordere Schnittebene: Abstand vor der Kamera (m). */
@@ -548,7 +663,7 @@ object Bike3D {
         // Sortierschlüssel ohne Boxing: Tiefe als Float-Bits (für positive Werte monoton) oben, Index unten
         val keys = LongArray(n)
         var cnt = 0
-        val col = IntArray(n)
+        val col = IntArray(n * 3)
         val clip = BooleanArray(n)
         var nClip = 0
         val p = m.p
@@ -581,20 +696,19 @@ object Bike3D {
             // Ebenen: Fahrbahn zuerst, dann ihre Markierungen, dann das Motorrad (innerhalb jeder Ebene von hinten nach vorn)
             val depth = (d0 + d1 + d2) / 3 + when (m.kind[t]) { 0 -> 2000.0; 2 -> 1000.0; else -> 0.0 }
             keys[cnt++] = (java.lang.Float.floatToRawIntBits(depth.toFloat().coerceAtLeast(0f)).toLong() shl 32) or (n - 1 - t).toLong()
-            val dif = max(0.0, nx * SUN.x + ny * SUN.y + nz * SUN.z)
-            val amb = 0.38 + 0.17 * nz
-            var hx = SUN.x + wx; var hy = SUN.y + wy; var hz = SUN.z + wz
-            val hl = sqrt(hx * hx + hy * hy + hz * hz); hx /= hl; hy /= hl; hz /= hl
-            val spec = if (dif > 0 && !road) mat.spec * max(0.0, nx * hx + ny * hy + nz * hz).pow(mat.shine) else 0.0
-            val rim = if (road) 0.0 else 0.12 * (1 - facing).pow(3.0)     // leichter Randlichtsaum (nicht auf der Fahrbahn: sonst Streifen)
             var r = mat.r; var g = mat.g; var b = mat.b
             if (selected != null && m.part[t] == selected.ordinal) { r = r * 0.45 + hr * 0.55; g = g * 0.45 + hg * 0.55; b = b * 0.45 + hb * 0.55 }
-            val k = amb + 0.78 * dif
-            val cr = (r * k + spec + rim).coerceIn(0.0, 1.0)
-            val cg = (g * k + spec + rim).coerceIn(0.0, 1.0)
-            val cb = (b * k + spec + rim).coerceIn(0.0, 1.0)
-            val ca = mat.a
-            col[t] = ((ca * 255).toInt() shl 24) or ((cr * 255).toInt() shl 16) or ((cg * 255).toInt() shl 8) or (cb * 255).toInt()
+            if (m.smooth[t]) {
+                // weiche Schattierung: Licht je Ecke mit der Eckennormale (bei Rückseiten durchsichtiger Teile gespiegelt)
+                val sg = if (nx * m.nrm[o] + ny * m.nrm[o + 1] + nz * m.nrm[o + 2] + nx * m.nrm[o + 3] + ny * m.nrm[o + 4] + nz * m.nrm[o + 5] + nx * m.nrm[o + 6] + ny * m.nrm[o + 7] + nz * m.nrm[o + 8] < 0) -1.0 else 1.0
+                for (v in 0 until 3) {
+                    val vnx = m.nrm[o + v * 3] * sg; val vny = m.nrm[o + v * 3 + 1] * sg; val vnz = m.nrm[o + v * 3 + 2] * sg
+                    col[t * 3 + v] = shade(vnx, vny, vnz, wx, wy, wz, r, g, b, mat, road)
+                }
+            } else {
+                val c0 = shade(nx, ny, nz, wx, wy, wz, r, g, b, mat, road)
+                col[t * 3] = c0; col[t * 3 + 1] = c0; col[t * 3 + 2] = c0
+            }
         }
         java.util.Arrays.sort(keys, 0, cnt)
         // ein abgeschnittenes Dreieck wird zu höchstens zwei
@@ -614,10 +728,10 @@ object Bike3D {
         for (s in cnt - 1 downTo 0) {   // größte Tiefe zuerst
             val t = n - 1 - (keys[s] and 0xFFFFFFFFL).toInt()
             val o = t * 9
-            val c = col[t]
+            val c = col[t * 3]
             val part = if (m.kind[t] == 1) m.part[t] else -1
             if (!clip[t]) {
-                for (v in 0 until 3) emit(p[o + v * 3], p[o + v * 3 + 1], p[o + v * 3 + 2], v, c)
+                for (v in 0 until 3) emit(p[o + v * 3], p[o + v * 3 + 1], p[o + v * 3 + 2], v, col[t * 3 + v])
                 parts[w++] = part
             } else {
                 // Sutherland-Hodgman an der Ebene Tiefe = NEAR, danach als Fächer

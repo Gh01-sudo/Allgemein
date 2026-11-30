@@ -110,4 +110,58 @@ class Bike3DTest {
         val d3 = (px - v[o]) * (v[o + 5] - v[o + 1]) - (v[o + 4] - v[o]) * (py - v[o + 1])
         return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))
     }
+
+    @Test fun smoothNormalsAreUnitAndOutward() {
+        val f = frame()
+        val m = Bike3D.build(f, 0.0, 0.0, flat, opts)
+        var smooth = 0
+        for (t in 0 until m.n) if (m.kind[t] == 1 && m.smooth[t]) {
+            smooth++
+            val o = t * 9
+            // Flächennormale
+            val ux = m.p[o + 3] - m.p[o]; val uy = m.p[o + 4] - m.p[o + 1]; val uz = m.p[o + 5] - m.p[o + 2]
+            val vx = m.p[o + 6] - m.p[o]; val vy = m.p[o + 7] - m.p[o + 1]; val vz = m.p[o + 8] - m.p[o + 2]
+            val nx = uy * vz - uz * vy; val ny = uz * vx - ux * vz; val nz = ux * vy - uy * vx
+            val nl = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
+            if (nl < 1e-12) continue
+            var dot = 0.0
+            for (k in 0 until 3) {
+                val a = m.nrm[o + k * 3]; val b = m.nrm[o + k * 3 + 1]; val c = m.nrm[o + k * 3 + 2]
+                assertEquals(1.0, kotlin.math.sqrt(a * a + b * b + c * c), 1e-6)
+                dot += (a * nx + b * ny + c * nz) / nl
+            }
+            // grobe Facetten dürfen an einer Ecke abweichen, im Mittel zeigen die Eckennormalen aber nach außen
+            assertTrue("Eckennormalen zeigen nach außen (Dreieck $t, Teil ${m.part[t]}): $dot", dot > 0.0)
+        }
+        assertTrue("weich schattierte Dreiecke: $smooth von ${m.n}", smooth > m.n / 2)
+    }
+
+    @Test fun roadBendsWithCurvature() {
+        val m = Mesh()
+        m.curKind = 0
+        val x0 = 2.0
+        m.tri(V3(x0 + 8.0, 0.0, 0.0), V3(x0, 0.0, 0.0), V3(x0 + 8.0, 1.0, 0.0), Mat(0))
+        Bike3D.bendRoad(m, 0, 1, x0, -1.0 / 30.0)   // Rechtskurve, Radius 30 m
+        // 8 m Bogen bei Radius 30 m: 30·(1 − cos(8/30)) = 1,06 m nach rechts (−y), 30·sin(8/30) = 7,91 m voraus
+        assertEquals(-30.0 * (1 - kotlin.math.cos(8.0 / 30)), m.p[1], 1e-9)
+        assertEquals(x0 + 30.0 * kotlin.math.sin(8.0 / 30), m.p[0], 1e-9)
+        // Ausgangspunkt bleibt, Querabstand bleibt erhalten
+        assertEquals(x0, m.p[3], 1e-12); assertEquals(0.0, m.p[4], 1e-12)
+        val dx = m.p[6] - m.p[0]; val dy = m.p[7] - m.p[1]
+        assertEquals(1.0, kotlin.math.sqrt(dx * dx + dy * dy), 1e-9)
+    }
+
+    @Test fun roadBendsOnlyTowardTheLean() {
+        fun st(lean: Double, yaw: Double) = SceneState(
+            x = 0.0, z = 0.0, th = 0.0, s = 0.0, phi = 0.0, sFmm = 0.0, xRmm = 0.0, fzF = 0.0, fzR = 0.0, fxF = 0.0, fxR = 0.0,
+            speedKmh = 100.0, t = 0.0, leanDeg = lean, pitchDeg = 0.0, yawRateDeg = yaw
+        )
+        // Rechtskurve: rechts geneigt und nach rechts gierend → Fahrbahn biegt nach rechts
+        assertTrue(st(30.0, -15.0).roadCurvature < 0)
+        assertEquals(st(30.0, -15.0).curvature, st(30.0, -15.0).roadCurvature, 0.0)
+        // Gegenlenken: schon rechts geneigt, giert aber noch kurz nach links → Straße bleibt gerade
+        assertEquals(0.0, st(2.0, 3.0).roadCurvature, 0.0)
+        // aufrecht → gerade
+        assertEquals(0.0, st(0.0, 5.0).roadCurvature, 0.0)
+    }
 }

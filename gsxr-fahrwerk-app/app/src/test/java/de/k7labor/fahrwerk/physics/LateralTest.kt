@@ -116,4 +116,11 @@ class LateralTest {
             assertTrue("Schräglage bleibt klein bei $v km/h: $lean", lean < 15.0)
         }
     }
+
+    @Test fun rightCornerYawsRight() {
+        val r = runScenario(ScenarioId.CORNER, Setup.STOCK, 100.0, Physics.calibration)
+        val i = r.trace.size - 1
+        assertTrue("Schräglage rechts ${r.trace.lean[i]}", r.trace.lean[i] > 10f)
+        assertTrue("Gieren nach rechts (negativ) ${r.trace.yawRate[i]}", r.trace.yawRate[i] < -5f)
+    }
 }

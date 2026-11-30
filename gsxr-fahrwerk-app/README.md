@@ -44,7 +44,7 @@ Ebenes Mehrkörpermodell mit Zeitschritt 0,2 ms:
 Voraussetzungen: JDK 21 und Android SDK (Platform 37).
 
 ```bash
-./gradlew testDebugUnitTest   # 49 Physik-, Kurven-, Daten-, Geometrie- und 3D-Tests, Bildschirm-Test mit Robolectric
+./gradlew testDebugUnitTest   # 53 Physik-, Kurven-, Daten-, Geometrie- und 3D-Tests, Bildschirm-Test mit Robolectric
 ./gradlew assembleDebug       # Debug-APK
 ```
 
