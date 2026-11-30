@@ -64,11 +64,38 @@ object Checks {
         val fHop = sqrt((tyreStiffness(true, 2.5) + ksV) / K7.M_UNSPRUNG_F) / (2 * PI)
         out += Check("Rad-Eigenfrequenz vorn (Handrechnung)", "${fmt(fHop, 1)} Hz", fHop in 12.0..22.0, "√((Reifen + Feder) / ungefederte Masse) / 2π")
 
+        val stockVeh = Vehicle(Setup.STOCK, Physics.calibration)
+        val kneeF = stockVeh.damperF.force(K7.VK_F)
+        val cLsF = stockVeh.damperF.comp.cl / K7.BLEED_LIN
+        out += Check("Ventilmodell trifft die Serien-Kennlinie am Knie", "Gabel ${fmt(kneeF, 0)} N bei ${fmt(K7.VK_F, 2)} m/s, Soll ${fmt(cLsF * K7.VK_F, 0)} N", abs(kneeF - cLsF * K7.VK_F) / (cLsF * K7.VK_F) < 0.01, "Bypass und Shim-Paket zusammen ergeben die frühere Knie-Kennlinie")
+        out += Check("Warmdruck (ideales Gas)", "2,50 bar kalt bei 20 °C → ${fmt(hotPressure(2.5, 60.0), 2)} bar bei 60 °C", abs(hotPressure(2.5, 60.0) - 2.84) < 0.03, "70 % der Luft nimmt die Laufflächentemperatur an")
+        var fricIdle = 0.0; var fricBrake = 0.0
+        val bump = runScenario(ScenarioId.RIPPLES, Setup.STOCK, 80.0, Physics.calibration)
+        for (i in 0 until bump.trace.size) fricIdle = maxOf(fricIdle, abs(bump.trace.fricF[i].toDouble()))
+        for (i in 0 until tr.size) if (tr.t[i] in 0.8f..2.0f) fricBrake = maxOf(fricBrake, abs(tr.fricF[i].toDouble()))
+        out += Check("Gabelreibung: Rippen gegen Bremsen 0,8 g", "bis ${fmt(fricIdle, 0)} N gegen bis ${fmt(fricBrake, 0)} N", fricBrake > 1.5 * fricIdle && fricIdle in 30.0..250.0, "Beim Bremsen drücken Querkraft und Bremsmoment die Gleitbuchsen an: die Gabel spricht schlechter an")
+
         val acc = runScenario(ScenarioId.ACCEL, Setup.STOCK, 80.0, Physics.calibration)
         var squat = 0.0; var cnt = 0
         for (i in 0 until acc.trace.size) if (acc.trace.t[i] in 1.0f..1.6f) { squat += acc.trace.xR[i]; cnt++ }
         squat = squat / maxOf(cnt, 1) - acc.trace.xR[0]
         out += Check("Kettenzug beim Beschleunigen (Anti-Squat)", "Heck ${if (squat >= 0) "federt ${fmt(squat, 1)} mm ein" else "hebt sich ${fmt(-squat, 1)} mm"} bei 0,6 g", abs(squat) < 15, "Ergebnis der Kettenlinie; hängt stark von der angenommenen Ritzelposition ab")
+
+        val stab = StabilityAnalysis.run(Setup.STOCK, withDamper = true)
+        val stabFree = StabilityAnalysis.run(Setup.STOCK, withDamper = false)
+        fun at(s: Stability, v: Double, wobble: Boolean) = s.speeds.indexOfFirst { it == v }.let { i -> if (i < 0) null else (if (wobble) s.wobble else s.weave)[i] }
+        val w100 = at(stab, 100.0, false); val b100 = at(stab, 100.0, true)
+        out += Check(
+            "Eigenformen bei 100 km/h (Serie, mit Lenkungsdämpfer)",
+            "Pendeln ${w100?.let { "${fmt(it.freqHz, 1)} Hz, ${fmt(it.damping * 100, 0)} %" } ?: "–"} · Lenkerschlagen ${b100?.let { "${fmt(it.freqHz, 1)} Hz, ${fmt(it.damping * 100, 0)} %" } ?: "–"}",
+            w100 != null && b100 != null && w100.freqHz in 1.0..3.5 && b100.freqHz in 6.0..14.0 && w100.damping > 0 && b100.damping > 0,
+            "Literatur für Supersportler: Pendeln 2–3 Hz, Lenkerschlagen 7–10 Hz (Sharp, Cossalter)"
+        )
+        val b250 = at(stabFree, 250.0, true); val b250d = at(stab, 250.0, true)
+        out += Check("Lenkerschlagen ohne Lenkungsdämpfer bei 250 km/h", b250?.let { "Dämpfung ${fmt(it.damping * 100, 1)} %" } ?: "–", b250 != null && b250d != null && b250.damping < b250d.damping, "Der Dämpfer muss Reserve bringen; im steifen Modell schaukelt es ohne ihn bei hohem Tempo auf")
+        val corner = runScenario(ScenarioId.CORNER, Setup.STOCK, 100.0, Physics.calibration)
+        val target = corner.veh.leanTarget
+        out += Check("Kurve 100 km/h: Schräglage erreicht", "${fmt(corner.veh.maxLean, 1)}° (Ziel ${fmt(target, 1)}°), Haftung bis ${fmt(corner.veh.latUseMax * 100, 0)} %", !corner.veh.crash && abs(corner.veh.maxLean - target) < 6, "Gleichgewicht in der Kurve: tan(Schräglage) ≈ Querbeschleunigung / g")
         return out
     }
 }

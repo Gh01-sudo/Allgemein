@@ -181,6 +181,11 @@ object Physics {
         run.results[ScenarioId.FULLBRAKE]?.let { r ->
             if (r.veh.frontLockMs > 20 || r.veh.stoppieMs > 20) out += Note(Level.INFO, "Grenzbereich Vollbremsung 1,1 g", "Vorderrad blockiert ${fmt(r.veh.frontLockMs, 0)} ms, Hinterrad abgehoben ${fmt(r.veh.stoppieMs, 0)} ms. Die K7 hat kein ABS: Grenze liegt beim Fahrer.")
         }
+        run.results[ScenarioId.CORNER]?.let { r ->
+            if (!r.veh.crash && r.veh.leanTarget < 10) out += Note(Level.INFO, "Kaum Kurve möglich bei diesem Tempo", "Gegen den Luftwiderstand braucht das Hinterrad fast die ganze Haftung zum Antreiben (Reibwert „${p.label}“), für die Seitenführung bleibt nur ${fmt(r.veh.leanTarget, 0)}° Schräglage. Tempo senken.")
+            if (r.veh.crash) out += Note(Level.BAD, "Sturz in der Kurve", "Bei ${fmt(r.veh.leanTarget, 0)}° Schräglage reicht die Haftung nicht: Ein Reifen rutscht weg, beim Einlenken oder über den Wellen. Tempo, Reibwert („${p.label}“), Reifentemperatur, Beladung, Dämpfung und Luftdruck prüfen.")
+            else if (r.veh.slideMs > 100) out += Note(Level.WARN, "Reifen am Limit in der Kurve", "${fmt(r.veh.slideMs, 0)} ms nutzt ein Reifen die ganze Haftung, vor allem über den Wellen. Weichere Druckstufe oder etwas weniger Luftdruck halten das Rad besser am Boden.")
+        }
         run.results[ScenarioId.ACCEL]?.let { r ->
             if (r.veh.wheelieMs > 20) out += Note(Level.WARN, "Wheelie beim Beschleunigen", "Vorderrad ${fmt(r.veh.wheelieMs, 0)} ms ohne Last.")
             if (r.veh.spinMs > 20) out += Note(Level.WARN, "Hinterrad dreht durch", "${fmt(r.veh.spinMs, 0)} ms mit mehr als 25 % Schlupf.")
@@ -188,6 +193,10 @@ object Physics {
         // Luftdruck (Review-Punkt 16: schon ab 0,05 bar Abweichung melden)
         val (wantF, wantR) = targetPressures(p, st.passenger)
         if (abs(st.pF - wantF) > 0.025 || abs(st.pR - wantR) > 0.025) out += Note(Level.INFO, "Luftdruck weicht ab", "Eingestellt ${fmt(st.pF, 2)} / ${fmt(st.pR, 2)} bar kalt, Richtwert ${fmt(wantF, 2)} / ${fmt(wantR, 2)} bar kalt${if (p == Profile.TRACK && st.passenger <= 0) " (Rennstrecke: Reifenhersteller-Angabe für warme Reifen beachten)" else " (Suzuki)"}.")
+        // Reifentemperatur und Warmdruck
+        val hotF = hotPressure(st.pF, st.tT); val hotR = hotPressure(st.pR, st.tT)
+        if (st.tT < 35) out += Note(Level.WARN, "Kalte Reifen (${fmt(st.tT, 0)} °C)", "Haftung etwa ${fmt((1 - tyreGrip(st.tT)) * 100, 0)} % unter warm gefahrenen Reifen. Die ersten Kilometer sanft bremsen und beschleunigen. Warmdruck jetzt ${fmt(hotF, 2)} / ${fmt(hotR, 2)} bar.")
+        else if (st.tT > 90) out += Note(Level.WARN, "Reifen sehr heiß (${fmt(st.tT, 0)} °C)", "Oberhalb des Haftfensters (bestes Fenster um 75 °C) lässt die Haftung nach. Warmdruck ${fmt(hotF, 2)} / ${fmt(hotR, 2)} bar: nie heiß Luft ablassen, sonst ist der Druck kalt zu niedrig.")
         if (out.isEmpty()) out += Note(Level.INFO, "Keine Auffälligkeiten", "Durchhang im Zielfenster, keine Durchschläge, kein Blockieren.")
         return out
     }

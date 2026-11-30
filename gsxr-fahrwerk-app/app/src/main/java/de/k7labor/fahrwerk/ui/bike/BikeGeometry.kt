@@ -30,8 +30,22 @@ data class SceneState(
     val sFmm: Double, val xRmm: Double,
     val fzF: Double, val fzR: Double, val fxF: Double, val fxR: Double,
     val speedKmh: Double, val t: Double, val leanDeg: Double,
-    val pitchDeg: Double
+    val pitchDeg: Double,
+    /** Lenkwinkel ° (+ = links), aus dem räumlichen Kurvenmodell; sonst 0. */
+    val steerDeg: Double = 0.0,
+    /** Giergeschwindigkeit °/s (+ = nach links drehen), aus dem räumlichen Kurvenmodell; sonst 0. */
+    val yawRateDeg: Double = 0.0
 ) {
+    /** Bahnkrümmung 1/m (+ = Linkskurve). */
+    val curvature get() = if (speedKmh > 3) yawRateDeg * DEG / (speedKmh / 3.6) else 0.0
+
+    /**
+     * Krümmung der gezeichneten Fahrbahn in einer Kurve (1/m, + = Linkskurve): die Bahnkrümmung, aber nur, solange das
+     * Motorrad zu der Seite giert, zu der es schräg liegt (Schräglage + = rechts). Beim Gegenlenken giert es kurz zur
+     * Gegenseite; dann bleibt die Straße gerade, statt kurz falsch herum abzubiegen.
+     */
+    val roadCurvature get() = curvature.let { if (it * leanDeg < 0) it else 0.0 }
+
     companion object {
         /** Ein Bild aus dem Verlauf. Mit Faktor k > 1 wird die Bewegung um den Startwert herum vergrößert. */
         fun fromTrace(res: ScenarioResult, frame: Int, k: Double = 1.0): SceneState {
@@ -42,7 +56,7 @@ data class SceneState(
                 tr.qx[i].toDouble(), ex(tr.qz), ex(tr.qth), ex(tr.qs), ex(tr.qphi),
                 tr.sF[i].toDouble(), tr.xR[i].toDouble(),
                 tr.fzF[i].toDouble(), tr.fzR[i].toDouble(), tr.fxF[i].toDouble(), tr.fxR[i].toDouble(),
-                tr.speed[i].toDouble(), tr.t[i].toDouble(), tr.lean[i].toDouble(), tr.pitch[i].toDouble()
+                tr.speed[i].toDouble(), tr.t[i].toDouble(), tr.lean[i].toDouble(), tr.pitch[i].toDouble(), tr.steer[i].toDouble(), tr.yawRate[i].toDouble()
             )
         }
 
@@ -58,11 +72,11 @@ data class SceneState(
 enum class BikePart(val title: String, val keys: List<String>, val info: String) {
     FORK(
         "Gabel vorn", listOf("fPre", "fReb", "fLS", "fHS", "fOil", "fProt", "kF"),
-        "Upside-down-Gabel mit 43 mm Standrohren und 125 mm Federweg. Oben am Deckel sitzen Vorspannung (Ringe) und Zugstufe, unten am Achsfuß die Druckstufe (Low-Speed: Schlitzschraube, High-Speed: Sechskant). Beide Holme immer gleich einstellen."
+        "Upside-down-Gabel mit 43 mm Standrohren und 125 mm Federweg. Oben am Deckel sitzen Vorspannung (Ringe) und Zugstufe, unten am Achsfuß die Druckstufe (Low-Speed: Schlitzschraube, High-Speed: Sechskant). Beide Holme immer gleich einstellen. Die Gleitbuchsen tragen beim Bremsen Querkraft und Bremsmoment: Dann steigt die Reibung, und die Gabel spricht auf kleine Wellen schlechter an."
     ),
     FRONT_WHEEL(
-        "Vorderrad und Reifen", listOf("pF"),
-        "120/70 ZR17 auf 17-Zoll-Felge, zwei Bremsscheiben mit radial montierten Sätteln. Der Reifen ist selbst eine Feder (rund 175 N/mm bei 2,5 bar): Mehr Luftdruck macht ihn härter und lässt das Rad auf kleinen Wellen eher springen."
+        "Vorderrad und Reifen", listOf("pF", "tT"),
+        "120/70 ZR17 auf 17-Zoll-Felge, zwei Bremsscheiben mit radial montierten Sätteln. Der Reifen ist selbst eine Feder (rund 175 N/mm bei 2,5 bar): Mehr Luftdruck macht ihn härter und lässt das Rad auf kleinen Wellen eher springen. Warm steigt der Druck (2,50 bar kalt ≈ 2,84 bar bei 60 °C); die Haftung ist um 75 °C am besten."
     ),
     SHOCK(
         "Federbein hinten", listOf("rPre", "rReb", "rLS", "rHS", "rShim", "kR"),
@@ -73,7 +87,7 @@ enum class BikePart(val title: String, val keys: List<String>, val info: String)
         "Die Schwinge dreht um den Drehpunkt hinter dem Motor. Der Kettenzug zieht entlang der oberen Kette und stemmt das Heck beim Beschleunigen gegen das Einfedern (Anti-Squat). Die Heckhöhe ändert den Winkel und damit diesen Effekt."
     ),
     REAR_WHEEL(
-        "Hinterrad und Reifen", listOf("pR"),
+        "Hinterrad und Reifen", listOf("pR", "tT"),
         "190/50 ZR17. Überträgt Antrieb und Hinterradbremse. Die Haftgrenze folgt der Magic Formula: Die Kraft steigt mit dem Schlupf bis rund 13 % und fällt danach ab."
     ),
     RIDER(

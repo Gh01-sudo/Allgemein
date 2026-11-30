@@ -5,7 +5,7 @@ import kotlin.math.roundToLong
 
 /** Gruppen der Einsteller in der Oberfläche. */
 enum class Group(val title: String) {
-    LOAD("Fahrer & Beladung"),
+    LOAD("Fahrer, Beladung & Bedingungen"),
     FORK("Gabel vorn (KYB 43 mm USD)"),
     SHOCK("Federbein hinten"),
     TYRE("Reifen"),
@@ -68,6 +68,7 @@ object Controls {
         Control("passenger", Group.LOAD, "Sozius inkl. Ausrüstung", 0.0, 110.0, 1.0, "kg", 0, "0 = solo", 0.0),
         Control("luggage", Group.LOAD, "Gepäck am Heck", 0.0, 15.0, 1.0, "kg", 0, "Hecktasche", 0.0),
         Control("fuel", Group.LOAD, "Tankfüllung", 10.0, 100.0, 5.0, "%", 0, "Voll ≈ 13 kg Kraftstoff", 100.0),
+        Control("tT", Group.LOAD, "Reifentemperatur zu Beginn", 10.0, 100.0, 5.0, "°C", 0, "Kalt = Außentemperatur, Landstraße warm 40–60 °C, Heizdecken 80 °C", K7.T_STOCK),
 
         Control("fPre", Group.FORK, "Federvorspannung", 0.0, 8.0, 0.5, "Ringe", 1, "Sichtbare Ringe am Einsteller, weniger Ringe = mehr Vorspannung", 4.0),
         Control("fReb", Group.FORK, "Zugstufe", 0.0, CLICKS_MAX, 1.0, "Kl. offen", 0, "Oben, Klicks ab ganz zu", 6.0),
@@ -126,6 +127,7 @@ data class Setup(val values: Map<String, Double>, val profile: Profile = Profile
     val passenger get() = get("passenger")
     val luggage get() = get("luggage")
     val fuel get() = get("fuel")
+    val tT get() = get("tT")
     val fPre get() = get("fPre")
     val fReb get() = get("fReb")
     val fLS get() = get("fLS")

@@ -1,18 +1,21 @@
-K7 Fahrwerkslabor 1.1.0 für Android 12 bis 17
+K7 Fahrwerkslabor 1.4.0 für Android 12 bis 17
 
-Neu in 1.1.0: realistischere und interaktive Darstellung
-- Motorrad als detaillierte Seitenansicht (Verkleidung, Tank, Fahrer, Felgen, Bremsscheiben, USD-Gabel, Umlenkung) und als Technikansicht mit arbeitenden Federn, Ölstand, Kette, Schwerpunkten und Kraftpfeilen
-- Straße mit Asphalt, Leitlinie und Hügeln, die sich mit der Fahrt bewegen; Reifen platten sichtbar ab
-- Bauteile und Einsteller im Bild antippen: Erklärung, Live-Werte und Drehknöpfe zum Verstellen
-- Zoom mit zwei Fingern, Zeitleiste per Wischen, Einzelbild vor/zurück, Tempo Echtzeit / ¼ / ⅒
-- Serie als Geisterbild im selben Augenblick
-- Diagramme: antippen oder wischen zeigt die Werte; bei Fahrten setzt das die Zeit
-- Setup-Seite mit Anzeige für den Setup-Index, Durchhang-Balken und dem Motorrad im Stand
-- „Ruhige Darstellung“ schaltet die selbstlaufende Animation ab
+Neu in 1.4.0: frei drehbare 3D-Ansicht
+- Prüfstand → Fahrt → „3D“: Das Motorrad als räumliches Modell aus der echten Geometrie (Räder mit Felgen und Bremsscheiben, Upside-down-Gabel, Brückenrahmen, Schwinge, Federbein mit Umlenkung, Kette, Motor, Auspuff, Verkleidung, Fahrer und Sozius).
+- Licht von schräg vorn oben mit weicher Schattierung (runde Flächen wie Reifen, Rohre, Helm und Verkleidung ohne Kanten), Glanz auf Lack und Metall, Schatten auf der Fahrbahn, Fahrbahn mit Höhenprofil und Markierungen (Rechtsverkehr).
+- In der Kurve biegt die Straße mit: Der Radius kommt aus Tempo und Drehrate der Simulation, die Fahrbahn ist 30 m voraus zu sehen.
+- Alles bewegt sich aus der Simulation: Federwege, Nicken, Schräglage und Lenkeinschlag (der Fahrer hält den Lenker und lenkt mit).
+- Ein Finger dreht die Ansicht, zwei Finger ändern den Abstand, doppelt tippen setzt zurück. 7 feste Blickwinkel (Schräg vorn, Links, Rechts, Vorn, Hinten, Oben, Verfolger) und „Durchsichtig“, um Gabel, Federbein und Rahmen hinter der Verkleidung zu sehen. Bauteile lassen sich auch in 3D antippen.
 
-Installation: Die Datei `K7-Fahrwerkslabor-1.1.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Sie installiert sich über Version 1.0.0, gespeicherte Setups bleiben erhalten.
+Ebenfalls enthalten (noch nicht veröffentlicht gewesen):
+- 1.3.0: räumliches Kurvenmodell mit Schräglage, Lenkung, Kreiselkräften und Seitenführung der Reifen; geregelter Fahrer; Fahrsituationen „Kurve mit Wellen“ und „Lenkimpuls“; Register „Lenkung“ mit Pendeln und Lenkerschlagen über dem Tempo.
+- 1.2.0: Reibung in Gabel und Federbein, Dämpfer als echtes Ventil (Bypass und Shim-Paket), Reifentemperatur mit Warmdruck, Datenlogger.
 
-Prüfsumme (SHA-256) der APK: b96bb98c8d9cc5a8ccfa3946071926faf1e6373e6bac9b1d6338eae18ce2a402
+Korrekturen aus der Code-Prüfung: Die Kurve läuft jetzt bis 0,6 s nach der letzten Welle (die Simulation ist darum je nach Tempo 3,2 bis 3,8 s lang), der Lenkimpuls misst den Ausschlag nur in der Phase mit lockeren Händen, und auf der Landstraße entfällt eine zufällige Überschwing-Wertung am Ende.
+
+Installation: Die Datei `K7-Fahrwerkslabor-1.4.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Sie installiert sich über jede frühere Version, gespeicherte Setups bleiben erhalten.
+
+Prüfsumme (SHA-256) der APK: 15190fb9e4c2ceccabb4568d08bcc4524c7326af018e8d3882190fa4c8c5d5ec
 Signaturzertifikat (SHA-256): 3df05b07fef6d91752b87eefc545f59735118a8fed45dddd3c5c16b470e27bb8
 
-Wichtig: Das Modell ist eine fundierte Schätzung, keine Messung. Die Zeichnung ist maßstäblich nach Radstand, Rädern und Lenkkopf, die Form der Verkleidung ist nachempfunden. Fahrwerk immer in kleinen Schritten ändern und vorsichtig probefahren.
+Wichtig: Die 3D-Formen der Verkleidung sind vereinfacht nachgebildet; Maße der Fahrwerksteile stammen aus dem Rechenmodell. Massen, Reifen- und Dämpferwerte sind Annahmen (Register „Daten → Annahmen“). Das Modell ist eine fundierte Schätzung, keine Messung.

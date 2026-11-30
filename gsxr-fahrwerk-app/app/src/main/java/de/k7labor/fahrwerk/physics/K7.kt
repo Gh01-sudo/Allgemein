@@ -78,6 +78,20 @@ object K7 {
     const val VK_R = 0.18                 // Kniegeschwindigkeit Druck hinten (m/s, am Rad)
     const val VK_REB = 0.25
 
+    // Ventilmodell (Annahmen): Bypass = 85 % linear + 15 % quadratisch, Shim-Paket öffnet am Knie
+    const val BLEED_LIN = 0.85
+    const val SHIM_HS_SHARE = 0.5         // HS-Einsteller: halbe Wirkung auf die Öffnungskraft, volle auf die Steifigkeit
+    const val CAV_F_R = 3650.0            // N an der Kolbenstange: Kavitationsgrenze Druckstufe Federbein (10 bar Gas)
+
+    // ---- Reibung und Gasdruck (Annahmen) ----
+    const val FORK_F0 = 30.0              // N Dichtungsreibung beider Holme
+    const val FORK_MU = 0.04              // Reibwert der Gleitbuchsen (PTFE-beschichtet)
+    const val FORK_ARM = 0.10             // m Achse bis untere Buchse
+    const val FORK_OVERLAP = 0.16         // m Buchsenabstand ausgefedert (wächst mit dem Federweg)
+    const val SHOCK_F0 = 40.0             // N Reibung Federbein an der Kolbenstange
+    const val FRICTION_V = 0.01           // m/s Übergang Haften–Gleiten (geglättet)
+    const val GAS_F = 200.0               // N Gasdruckkraft Federbein (10 bar auf 16-mm-Kolbenstange)
+
     // ---- Anschläge ----
     const val TOPOUT_K = 300.0            // N/mm Ausfederfeder (gedämpft, Review-Punkt 4)
     const val TOPOUT_C = 2500.0           // Ns/m
@@ -101,6 +115,43 @@ object K7 {
     const val I_WHEEL_F = 0.65            // kg m²
     const val I_WHEEL_R = 1.0
     const val I_ENGINE = 0.015            // kg m² Kurbeltrieb/Kupplung auf Kurbelwelle (Annahme)
+    // Reifentemperatur (Annahmen)
+    const val T_STOCK = 60.0              // °C Bezug für Steifigkeit und Haftung (Landstraße, warm gefahren)
+    const val T_AMBIENT = 20.0            // °C Luft; zugleich Bezug für den Kaltdruck
+    const val T_OPT = 75.0                // °C bestes Haftfenster Straßensportreifen
+    const val T_WIDTH = 50.0              // °C: 50 K neben dem Optimum −20 % Haftung
+    const val T_HEAT_CAP = 2700.0         // J/K Lauffläche
+    const val ROLL_HEAT = 0.6             // Anteil der Rollwiderstands-Leistung, der die Lauffläche heizt
+    const val T_GAS_SHARE = 0.7           // Anteil der Luft, der die Laufflächentemperatur annimmt
+
+    // ---- Kurvenfahrt und Lenkung (Annahmen) ----
+    const val M_WHEEL_F = 10.0            // Vorderrad mit Reifen und Scheiben (Teil der 17 kg)
+    const val M_STEER_UPPER = 9.0         // Gabelbrücken, Standrohre, Lenker, Lenkungsdämpfer
+    const val STEER_UPPER_H = 0.45        // m über der Vorderachse entlang der Gabel
+    const val I_STEER_AXIS = 0.12         // kg m² Lenkung (ohne Rad) um die Lenkachse
+    const val I_STEER_TRANS = 0.9         // kg m² quer dazu
+    const val K_ROLL = 0.30               // m Trägheitsradius Rollen (Maschine + Fahrer)
+    const val K_YAW = 0.42                // m Trägheitsradius Gieren
+    const val K_XZ = 0.10                 // m: Deviationsmoment Ixz = m · 0,10²
+    const val CROWN_F = 0.060             // m Kronenradius Reifen vorn (halbe Breite ≈ 60 mm)
+    const val CROWN_R = 0.085             // m hinten
+    const val LAT_B_F = 10.0              // Magic Formula Seitenkraft: Schräglaufsteifigkeit ≈ B·C·μ ≈ 13 /rad vorn
+    const val LAT_B_R = 11.0              // ≈ 14,5 /rad hinten
+    const val LAT_C = 1.2
+    const val CAMB_B_F = 1.2              // Sturzseitenkraft ≈ 0,9 · Last je rad
+    const val CAMB_B_R = 1.1
+    const val CAMB_C = 0.7
+    const val PNEU_TRAIL = 0.025          // m Reifennachlauf (Rückstellmoment)
+    const val RELAX_LAT_F = 0.12          // m Einlauflänge seitlich
+    const val RELAX_LAT_R = 0.16
+    const val LAT_SPEED_K = 5.0           // 1/s Abgleich des Tempos mit dem ebenen Modell
+
+    /** Lenkungsdämpfer (Serie elektronisch geregelt): weich bei wenig Tempo, fester bei viel (Annahme). */
+    fun steerDamping(u: Double): Double = 3.0 + 0.12 * u.coerceIn(0.0, 80.0)
+    const val STEER_DAMP = 7.0
+    val STEER_LOCK = 30.0 * PI / 180      // Lenkeinschlag je Seite (Annahme)
+    const val LOCK_K = 3000.0             // Nm/rad Anschlagpuffer
+    const val LOCK_C = 30.0               // Nm·s/rad
 
     // ---- Antrieb ----
     val GEARS = doubleArrayOf(2.562, 2.052, 1.714, 1.500, 1.360, 1.269)   // moto-data / motorcyclespecs
@@ -159,19 +210,30 @@ object K7 {
         Assumption("Kalibrierung Vorspannung", "80 kg Fahrer ergeben in Serie 36 mm vorn / 32 mm hinten", "Forenangaben zum Serien-Durchhang der K7"),
         Assumption("Vorspannring Gabel", "1 Ring ≈ 1 mm", "Ringabstand am Einsteller mit Messschieber prüfen"),
         Assumption("Klickbereich", "0–20 Klicks, High-Speed 0–4 Umdrehungen", "Gesamtzahl je Einsteller an deiner Maschine zählen"),
-        Assumption("Klickwirkung", "1 Klick auf −7,2 %, 1 Klick zu +7,8 % Low-Speed-Kraft; HS-Umdrehung −26 % / +35 % HS-Steigung", "Relativ zur Serie. Nahe „ganz zu“ wirken Klicks in Wirklichkeit oft stärker"),
-        Assumption("Dämpfer-Kennlinie", "Low-Speed linear bis Knie, darüber High-Speed-Steigung; LS verschiebt das Knie, HS ändert die Steigung", "Vereinfachtes Ventilmodell; echte Kennlinie nur auf dem Dämpferprüfstand messbar"),
+        Assumption("Klickwirkung", "1 Klick auf −7,2 %, 1 Klick zu +7,8 % Bypass-Kraft; 1 HS-Umdrehung auf: Shims öffnen 14 % früher und sind 35 % weicher", "Relativ zur Serie. Nahe „ganz zu“ wirken Klicks in Wirklichkeit oft stärker"),
+        Assumption("Dämpfer-Ventil", "Bypass (85 % linear, 15 % quadratisch) parallel zum Shim-Paket, das an der Kniegeschwindigkeit öffnet und mit √Kraft aufgeht", "LS-Klicks ändern den Bypass, HS-Umdrehungen Öffnungskraft und Steifigkeit der Shims, Zugstufen-Klicks nur den Bypass. Echte Kennlinie nur auf dem Dämpferprüfstand messbar"),
+        Assumption("Kavitation Federbein", "Druckstufe weich begrenzt ab ≈ 2,6 kN, Grenze ≈ 3,7 kN an der Kolbenstange", "10 bar Gasdruck; darüber reißt die Ölsäule ab und die Dämpfung fällt weg"),
+        Assumption("Reibung Gabel", "30 N Dichtungen + 4 % der Buchsenlast; Buchsen tragen Querkraft und Bremsmoment (Hebel 0,10 m, Buchsenabstand 0,16 m + Federweg)", "Darum klemmt die Gabel beim Bremsen stärker. Im Stand (Durchhang) wirkt keine Reibung: Messung von oben und unten mitteln"),
+        Assumption("Reibung Federbein", "40 N an der Kolbenstange, Übergang Haften–Gleiten bei 1 cm/s", "Lager der Umlenkung sind nicht enthalten"),
+        Assumption("Gasdruck Federbein", "200 N Ausschubkraft (10 bar, 16-mm-Kolbenstange)", "Wird bei der Durchhang-Kalibrierung mit erfasst"),
+        Assumption("Reifentemperatur", "Haftung bestes Fenster bei 75 °C, 50 K daneben −20 %; Bezug 60 °C", "Erwärmung durch Schlupf und Walkarbeit, Kühlung durch Fahrtwind (2 + 0,35 · v W/K, 2,7 kJ/K)"),
+        Assumption("Warmdruck", "Kaltdruck bei 20 °C, 70 % der Luft nimmt die Reifentemperatur an", "Steifigkeit folgt dem Warmdruck; 2,50 bar kalt ≈ 2,84 bar bei 60 °C"),
         Assumption("Dämpfungsmaß Serie", "Zug vorn ζ 0,55 · Druck vorn ζ 0,28 · Zug hinten ζ 0,60 · Druck hinten ζ 0,30", "Übliche Werte für Straßen-Supersportler"),
         Assumption("Luftpolster Gabel", "260 cm³ je Holm, 14,5 cm², Exponent 1,4", "Ölstand +1 mm ≈ −1,7 cm³ Luft"),
         Assumption("Ausfederanschlag", "300 N/mm mit 2500 Ns/m Dämpfung", "Gedämpft, damit das Rad beim Ausfedern nicht ungedämpft schwingt"),
-        Assumption("Reifen senkrecht", "175 N/mm vorn bei 2,5 bar · 210 N/mm hinten bei 2,9 bar, Dämpfung 1200 / 1600 Ns/m", "Steifigkeit skaliert mit Luftdruck^0,9"),
+        Assumption("Reifen senkrecht", "175 N/mm vorn bei 2,5 bar · 210 N/mm hinten bei 2,9 bar (kalt, Reifen 60 °C), Dämpfung 1200 / 1600 Ns/m", "Steifigkeit skaliert mit Warmdruck^0,9"),
         Assumption("Reifen längs", "Magic Formula B 16 · C 1,4 · E 0,1: Haftmaximum bei rund 13 % Schlupf, rutschend etwa 80 % davon, Einlauflänge 0,15 m", "Reibwert je Profil: trocken 1,05–1,25, nass 0,70"),
         Assumption("Antrieb", "Primär 1,553 · Ritzel 17 / Kettenrad 43 · 530er Kette · 92 % Wirkungsgrad", "Getriebestufen aus Datenblatt, Primär und Kettenräder nicht doppelt geprüft"),
         Assumption("Motor", "Volllastkurve mit 117 Nm bei 10.000 /min, Begrenzer 13.500 /min", "Vereinfachte Kurve, keine Elektronik"),
         Assumption("Ritzelposition", "75 mm vor und 5 mm über dem Schwingendrehpunkt", "Bestimmt den Kettenzug-Effekt (Anti-Squat)"),
         Assumption("Luftwiderstand", "cw·A 0,35 m², Druckpunkt 0,85 m hoch", "Halb geduckt; Auftrieb vernachlässigt"),
         Assumption("Fahrer-Regler", "Bremse 85 % vorn / 15 % hinten, kein ABS, keine Traktionskontrolle", "Die K7 hat weder ABS noch Traktionskontrolle"),
-        Assumption("Kurve", "Ebenes Modell in der Fahrzeugebene mit g/cos(Schräglage)", "Seitenkräfte und Lenkung werden nicht simuliert")
+        Assumption("Kurvenmodell", "Räumliches Modell mit Rahmen, Lenkung und zwei Rädern; Rahmen und Gabel unendlich steif, Fahrer starr", "Federung und Nicken kommen aus dem ebenen Modell. Ohne Rahmen- und Gabelnachgiebigkeit wird Lenkerschlagen bei hohem Tempo eher zu ungünstig berechnet"),
+        Assumption("Lenkung", "Obere Lenkungsteile 9 kg, 0,45 m über der Achse; Trägheit um die Lenkachse 0,12 kg m²; Vorderrad 10 kg", "Gabelbrücken, Standrohre, Lenker; Lenkanschlag ±30° als gedämpfter Puffer"),
+        Assumption("Fahrer in der Kurve", "Ziel-Schräglage 82 % des Haftwinkels (in engen Kehren bei 30 km/h 75 %), höchstens 40°; Antriebsbedarf gegen Luftwiderstand geht von der Seitenhaftung ab; Einlenken in 1,5 s (2,1 s bei 250 km/h)", "Geregelter Fahrer (LQR mit Integralanteil), Lenkmoment höchstens ±100 Nm; Lenken nur über den Lenker, kein Hanging-off"),
+        Assumption("Trägheit Rollen / Gieren", "Trägheitsradius 0,30 m / 0,42 m, Ixz = m · 0,1²", "Maschine mit Fahrer zusammen"),
+        Assumption("Reifen seitlich", "Schräglaufsteifigkeit ≈ 13 (vorn) / 14,5 (hinten) × Radlast je rad, Sturzseitenkraft ≈ 0,9 × Radlast je rad, Haftgrenze μ, Reibungsellipse mit der Längskraft", "Magic Formula für Motorradreifen; Kronenradius 60 / 85 mm; Einlauflänge 0,12 / 0,16 m; Reifennachlauf 25 mm"),
+        Assumption("Lenkungsdämpfer", "3 Nms/rad + 0,12 Nms/rad je m/s (≈ 11 Nms/rad bei 250 km/h)", "Serie elektronisch geregelt, Kennlinie geschätzt"),
     )
 }
 
@@ -190,6 +252,21 @@ fun shockStroke(xMm: Double): Double =
 fun shockRatio(xMm: Double): Double =
     (1 + K7.LR_PROG * xMm.coerceIn(0.0, K7.TRAVEL_R_MM + 10) / K7.TRAVEL_R_MM) / K7.LR0
 
-/** Reifensteifigkeit in N/m für einen Luftdruck. */
-fun tyreStiffness(front: Boolean, bar: Double): Double =
-    if (front) K7.KT_F * (bar / 2.5).pow(K7.KT_EXP) * 1000 else K7.KT_R * (bar / 2.9).pow(K7.KT_EXP) * 1000
+/** Warmdruck (bar Überdruck) aus Kaltdruck bei 20 °C und Reifentemperatur (°C), ideales Gas. */
+fun hotPressure(coldBar: Double, tempC: Double): Double {
+    val abs0 = coldBar + 1.01325
+    return coldBar + K7.T_GAS_SHARE * abs0 * (tempC - K7.T_AMBIENT) / (K7.T_AMBIENT + 273.15)
+}
+
+/** Reifensteifigkeit in N/m für Kaltdruck und Temperatur. KT_F/KT_R gelten bei 2,5/2,9 bar kalt und 60 °C. */
+fun tyreStiffness(front: Boolean, coldBar: Double, tempC: Double = K7.T_STOCK): Double {
+    val p = hotPressure(coldBar, tempC)
+    return if (front) K7.KT_F * (p / hotPressure(2.5, K7.T_STOCK)).pow(K7.KT_EXP) * 1000
+    else K7.KT_R * (p / hotPressure(2.9, K7.T_STOCK)).pow(K7.KT_EXP) * 1000
+}
+
+/** Haftungsfaktor der Reifentemperatur, 1 bei 60 °C (Bezug), höchstens bei 75 °C, nie unter 0,6. */
+fun tyreGrip(tempC: Double): Double {
+    fun raw(t: Double) = (1 - 0.2 * ((t - K7.T_OPT) / K7.T_WIDTH).let { it * it }).coerceAtLeast(0.6)
+    return raw(tempC) / raw(K7.T_STOCK)
+}

@@ -20,6 +20,8 @@ import de.k7labor.fahrwerk.physics.RunAll
 import de.k7labor.fahrwerk.physics.ScenarioId
 import de.k7labor.fahrwerk.physics.Setup
 import de.k7labor.fahrwerk.physics.ShakeMode
+import de.k7labor.fahrwerk.physics.Stability
+import de.k7labor.fahrwerk.physics.StabilityAnalysis
 import de.k7labor.fahrwerk.physics.fmt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -82,10 +84,19 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
     // Rüttelprüfstand: nur rechnen, wenn er offen ist
     val shakeMode = MutableStateFlow(ShakeMode.FRONT)
     val shakeActive = MutableStateFlow(false)
+    val shakeAmp = MutableStateFlow(Rig.AMP_MM)
     private val _frf = MutableStateFlow<Pair<Frf, Frf>?>(null)
     val frf = _frf.asStateFlow()
     private val _frfBusy = MutableStateFlow(false)
     val frfBusy = _frfBusy.asStateFlow()
+
+    // Stabilitätsanalyse (Pendeln, Lenkerschlagen): nur rechnen, wenn die Ansicht offen ist
+    val stabActive = MutableStateFlow(false)
+    val stabDamper = MutableStateFlow(true)
+    private val _stab = MutableStateFlow<Pair<Stability, Stability>?>(null)
+    val stab = _stab.asStateFlow()
+    private val _stabBusy = MutableStateFlow(false)
+    val stabBusy = _stabBusy.asStateFlow()
 
     // Empfehlung als Vorschau (erst nach Bestätigung übernehmen, Review-Punkt 17)
     private val _recommendation = MutableStateFlow<Physics.Recommendation?>(null)
@@ -126,15 +137,28 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
-            combine(_setup, shakeMode, shakeActive) { s, m, a -> Triple(s, m, a) }.debounce(250).collectLatest { (s, m, a) ->
+            combine(_setup, shakeMode, shakeActive, shakeAmp) { s, m, a, amp -> listOf(s, m, a, amp) }.debounce(250).collectLatest { l ->
+                val s = l[0] as Setup; val m = l[1] as ShakeMode; val a = l[2] as Boolean; val amp = l[3] as Double
                 if (!a) return@collectLatest
                 _frfBusy.value = true
                 val job = currentCoroutineContext()[Job]
                 val cancelled = { job?.isActive == false }
                 val r = withContext(Dispatchers.Default) {
-                    Rig.shake(s, m, cancelled = cancelled) to Rig.shake(s.toStockKeepLoad(), m, cancelled = cancelled)
+                    Rig.shake(s, m, amp, cancelled = cancelled) to Rig.shake(s.toStockKeepLoad(), m, amp, cancelled = cancelled)
                 }
                 if (!cancelled()) { _frf.value = r; _frfBusy.value = false }
+            }
+        }
+        viewModelScope.launch {
+            combine(_setup, stabDamper, stabActive) { s, d, a -> Triple(s, d, a) }.debounce(250).collectLatest { (s, d, a) ->
+                if (!a) return@collectLatest
+                _stabBusy.value = true
+                val job = currentCoroutineContext()[Job]
+                val cancelled = { job?.isActive == false }
+                val r = withContext(Dispatchers.Default) {
+                    StabilityAnalysis.run(s, d, cancelled = cancelled) to StabilityAnalysis.run(s.toStockKeepLoad(), d, cancelled = cancelled)
+                }
+                if (!cancelled()) { _stab.value = r; _stabBusy.value = false }
             }
         }
         viewModelScope.launch {

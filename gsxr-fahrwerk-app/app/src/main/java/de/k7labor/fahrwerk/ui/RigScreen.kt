@@ -20,6 +20,8 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -39,6 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import de.k7labor.fahrwerk.LabViewModel
 import de.k7labor.fahrwerk.physics.K7
+import de.k7labor.fahrwerk.physics.PULSE_FREE
 import de.k7labor.fahrwerk.physics.Physics
 import de.k7labor.fahrwerk.physics.Rig
 import de.k7labor.fahrwerk.physics.ScenarioId
@@ -48,6 +51,8 @@ import de.k7labor.fahrwerk.physics.fmt
 import de.k7labor.fahrwerk.physics.Vehicle
 import de.k7labor.fahrwerk.ui.bike.BikePart
 import de.k7labor.fahrwerk.ui.bike.BikeScene
+import de.k7labor.fahrwerk.ui.bike.Bike3DScene
+import de.k7labor.fahrwerk.ui.bike.View3D
 import de.k7labor.fahrwerk.ui.bike.Knob
 import de.k7labor.fahrwerk.ui.bike.PartChips
 import de.k7labor.fahrwerk.ui.bike.PartPanel
@@ -59,22 +64,25 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 
-private val RIG_TABS = listOf("Fahrt", "Rütteln", "Dämpfer", "Feder")
+private val RIG_TABS = listOf("Fahrt", "Logger", "Rütteln", "Dämpfer", "Feder", "Lenkung")
 
 @Composable
 fun RigScreen(vm: LabViewModel) {
     var sub by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth()) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        // Sechs Register passen bei 360 dp nicht nebeneinander: waagrecht wischbare Registerleiste, Beschriftung nie abgeschnitten
+        PrimaryScrollableTabRow(selectedTabIndex = sub, edgePadding = 8.dp) {
             RIG_TABS.forEachIndexed { i, t ->
-                SegmentedButton(selected = sub == i, onClick = { sub = i }, shape = SegmentedButtonDefaults.itemShape(i, RIG_TABS.size)) { Text(t, maxLines = 1) }
+                Tab(selected = sub == i, onClick = { sub = i }, text = { Text(t, maxLines = 1, softWrap = false) })
             }
         }
         when (sub) {
             0 -> DriveRig(vm)
-            1 -> ShakeRig(vm)
-            2 -> DamperRig(vm)
-            else -> SpringRig(vm)
+            1 -> LoggerRig(vm)
+            2 -> ShakeRig(vm)
+            3 -> DamperRig(vm)
+            4 -> SpringRig(vm)
+            else -> StabilityRig(vm)
         }
     }
 }
@@ -97,6 +105,8 @@ private fun DriveRig(vm: LabViewModel) {
     var exaggerate by rememberSaveable { mutableStateOf(false) }
     var rate by rememberSaveable { mutableFloatStateOf(0.25f) }
     var technical by rememberSaveable { mutableStateOf(false) }
+    var threeD by rememberSaveable { mutableStateOf(false) }
+    var orbit by remember { mutableStateOf(View3D.THREE_Q.orbit) }
     var ghostOn by rememberSaveable { mutableStateOf(true) }
     var selName by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = selName?.let { n -> BikePart.entries.firstOrNull { it.name == n } }
@@ -154,15 +164,27 @@ private fun DriveRig(vm: LabViewModel) {
                     val drawn = if (exaggerate) SceneState.fromTrace(res, frame, k) else real
                     val ghost = if (ghostOn && sres != null) stockVeh to SceneState.fromTrace(sres, frameAt(sres.trace.t, sres.trace.size, tPlay), k) else null
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                        SegmentedButton(selected = !technical, onClick = { technical = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Außen") }
-                        SegmentedButton(selected = technical, onClick = { technical = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Technik") }
+                        SegmentedButton(selected = !threeD && !technical, onClick = { threeD = false; technical = false }, shape = SegmentedButtonDefaults.itemShape(0, 3)) { Text("Außen") }
+                        SegmentedButton(selected = !threeD && technical, onClick = { threeD = false; technical = true }, shape = SegmentedButtonDefaults.itemShape(1, 3)) { Text("Technik") }
+                        SegmentedButton(selected = threeD, onClick = { threeD = true }, shape = SegmentedButtonDefaults.itemShape(2, 3)) { Text("3D") }
                     }
-                    BikeScene(
-                        veh, drawn, real, res.road, k, ghost, technical, selected, { selName = it?.name },
-                        onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
-                        exaggerated = exaggerate
-                    )
-                    SceneHint("Bauteil oder weißen Einsteller antippen · waagrecht wischen = Zeit · zwei Finger = Zoom")
+                    if (threeD) {
+                        // Nur die Kurve biegt die Straße; der Lenkimpuls fährt geradeaus (dort pendelt das Motorrad, nicht die Straße)
+                        val roadK = if (res.id == ScenarioId.CORNER) drawn.roadCurvature else 0.0
+                        Bike3DScene(veh, drawn, { x -> res.road(x) * k }, orbit, { orbit = it }, technical, selected, { selName = it?.name }, exaggerated = exaggerate, roadCurvature = roadK)
+                        SceneHint("Ein Finger dreht · zwei Finger = Abstand · Bauteil antippen · doppelt tippen = zurück")
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (v in View3D.entries) FilterChip(selected = orbit == v.orbit, onClick = { orbit = v.orbit }, label = { Text(v.label) })
+                            FilterChip(selected = technical, onClick = { technical = !technical }, label = { Text("Durchsichtig") })
+                        }
+                    } else {
+                        BikeScene(
+                            veh, drawn, real, res.road, k, ghost, technical, selected, { selName = it?.name },
+                            onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
+                            exaggerated = exaggerate
+                        )
+                        SceneHint("Bauteil oder weißen Einsteller antippen · waagrecht wischen = Zeit · zwei Finger = Zoom")
+                    }
                     Slider(value = tPlay.coerceIn(0f, tMax), onValueChange = { tPlay = it; playing = false }, valueRange = 0f..tMax,
                         modifier = Modifier.semantics { contentDescription = "Zeitleiste"; stateDescription = "${fmt(tPlay.toDouble(), 2)} von ${fmt(tMax.toDouble(), 2)} Sekunden" })
                     val dtS = if (tr.size > 1) tr.t[1] - tr.t[0] else 0.01f
@@ -240,6 +262,56 @@ private fun DriveRig(vm: LabViewModel) {
                     }
                 }
             }
+            if (scen == ScenarioId.CORNER || scen == ScenarioId.PULSE) item {
+                SectionCard("Schräglage und Lenkung") {
+                    val n = res.trace.size; val m = sres.trace.size
+                    val t = res.trace.t.toD(n); val ts = sres.trace.t.toD(m)
+                    val scrub: (Double) -> Unit = { tPlay = it.toFloat(); playing = false }
+                    LineChart(
+                        listOf(
+                            Series("Schräglage °", t, res.trace.lean.toD(n), lab.extra),
+                            Series("Serie", ts, sres.trace.lean.toD(m), lab.stock, dashed = true)
+                        ), "Zeit s", "Schräglage ° (+ = rechts)", cursorX = tPlay.toDouble(), onScrub = scrub, yDecimals = 0, height = 150.dp
+                    )
+                    LineChart(
+                        listOf(
+                            Series("Lenkwinkel °", t, res.trace.steer.toD(n), lab.front),
+                            Series("Serie", ts, sres.trace.steer.toD(m), lab.front.copy(alpha = 0.5f), dashed = true)
+                        ), "Zeit s", "Lenkwinkel ° (+ = links)", cursorX = tPlay.toDouble(), onScrub = scrub, yDecimals = 1, height = 150.dp
+                    )
+                    LineChart(
+                        listOf(
+                            Series("Lenkmoment Nm", t, res.trace.steerTq.toD(n), lab.rear),
+                            Series("Serie", ts, sres.trace.steerTq.toD(m), lab.rear.copy(alpha = 0.5f), dashed = true)
+                        ), "Zeit s", "Lenkmoment Fahrer Nm", cursorX = tPlay.toDouble(), onScrub = scrub, yDecimals = 0, height = 150.dp
+                    )
+                    BodyText(
+                        if (scen == ScenarioId.CORNER) "Zum Einlenken nach rechts drückt der Fahrer den Lenker erst kurz nach links (Gegenlenken), dann kippt das Motorrad in die Kurve. In der Schräglage steht der Lenker leicht zur Kurve hin."
+                        else "Nach dem Schlag bleiben die Hände bis ${fmt(PULSE_FREE, 1)} s locker (Lenkmoment null). Schnelles Hin und Her des Lenkers ist Lenkerschlagen, langsames Schaukeln des ganzen Motorrads ist Pendeln."
+                    )
+                }
+            }
+            if (scen == ScenarioId.CORNER || scen == ScenarioId.PULSE) item {
+                SectionCard("Seitenhaftung") {
+                    val n = res.trace.size
+                    val t = res.trace.t.toD(n)
+                    val scrub: (Double) -> Unit = { tPlay = it.toFloat(); playing = false }
+                    LineChart(
+                        listOf(
+                            Series("vorn %", t, DoubleArray(n) { res.trace.useF[it] * 100.0 }, lab.front),
+                            Series("hinten %", t, DoubleArray(n) { res.trace.useR[it] * 100.0 }, lab.rear)
+                        ), "Zeit s", "Haftungsausnutzung %", yMin = 0.0, yMax = 105.0, cursorX = tPlay.toDouble(), onScrub = scrub, height = 150.dp,
+                        hLines = listOf(100.0 to "Haftgrenze")
+                    )
+                    LineChart(
+                        listOf(
+                            Series("vorn °", t, res.trace.slipAngF.toD(n), lab.front),
+                            Series("hinten °", t, res.trace.slipAngR.toD(n), lab.rear)
+                        ), "Zeit s", "Schräglaufwinkel °", cursorX = tPlay.toDouble(), onScrub = scrub, yDecimals = 1, height = 150.dp
+                    )
+                    BodyText("Haftungsausnutzung: wie viel der verfügbaren Reifenhaftung (Längs- und Seitenkraft zusammen) gerade genutzt wird. Schräglaufwinkel: wie weit die Laufrichtung des Reifens von seiner Blickrichtung abweicht, typisch 1–4°. Die Wellen nehmen kurz Radlast weg, dann steigt die Ausnutzung.")
+                }
+            }
         }
         item {
             val r = run; val s = stock
@@ -255,7 +327,7 @@ private fun DriveRig(vm: LabViewModel) {
                         )
                     }
                 }
-                BodyText("* Vollbremsung zeigt den Grenzbereich und fließt nicht in den Setup-Index ein. Antippen zeigt die Situation.")
+                BodyText("* Vollbremsung zeigt den Grenzbereich, Lenkimpuls das Pendeln und Lenkerschlagen; beide fließen nicht in den Setup-Index ein. Antippen zeigt die Situation.")
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -296,6 +368,18 @@ private fun KpiTable(r: ScenarioResult, s: ScenarioResult) {
             rows += row("Vorderrad blockiert", "${fmt(r.veh.frontLockMs, 0)} ms", "${fmt(s.veh.frontLockMs, 0)} ms")
             rows += row("Hinterrad abgehoben", "${fmt(r.veh.stoppieMs, 0)} ms", "${fmt(s.veh.stoppieMs, 0)} ms")
         }
+        if (r.id == ScenarioId.CORNER) {
+            rows += row("Schräglage Ziel", "${fmt(r.veh.leanTarget, 0)}°", "${fmt(s.veh.leanTarget, 0)}°")
+            rows += row("Schräglage erreicht", if (r.veh.crash) "Sturz" else "${fmt(r.veh.maxLean, 0)}°", if (s.veh.crash) "Sturz" else "${fmt(s.veh.maxLean, 0)}°")
+            rows += row("Abweichung von der Linie", "${fmt(r.veh.leanDev, 1)}°", "${fmt(s.veh.leanDev, 1)}°")
+            rows += row("Höchste Haftungsausnutzung", "${fmt(r.veh.latUseMax * 100, 0)} %", "${fmt(s.veh.latUseMax * 100, 0)} %")
+            rows += row("Reifen an der Haftgrenze", "${fmt(r.veh.slideMs, 0)} ms", "${fmt(s.veh.slideMs, 0)} ms")
+        }
+        if (r.id == ScenarioId.PULSE) {
+            rows += row("Lenkausschlag nach dem Schlag", "${fmt(r.veh.steerPeak, 1)}°", "${fmt(s.veh.steerPeak, 1)}°")
+            rows += row("Rest-Ausschlag vor Übernahme", "${fmt(r.veh.steerRest, 2)}°", "${fmt(s.veh.steerRest, 2)}°")
+            rows += row("Gestürzt", if (r.veh.crash) "ja" else "nein", if (s.veh.crash) "ja" else "nein")
+        }
         if (r.id == ScenarioId.ACCEL) {
             rows += row("Vorderrad abgehoben", "${fmt(r.veh.wheelieMs, 0)} ms", "${fmt(s.veh.wheelieMs, 0)} ms")
             rows += row("Hinterrad dreht durch", "${fmt(r.veh.spinMs, 0)} ms", "${fmt(s.veh.spinMs, 0)} ms")
@@ -315,18 +399,26 @@ private fun KpiTable(r: ScenarioResult, s: ScenarioResult) {
 @Composable
 private fun ShakeRig(vm: LabViewModel) {
     val mode by vm.shakeMode.collectAsState()
+    val amp by vm.shakeAmp.collectAsState()
     val frf by vm.frf.collectAsState()
     val busy by vm.frfBusy.collectAsState()
     val lab = LocalLabColors.current
+    // Text und Hinweis beschreiben die gezeigten Kurven: Während ein neuer Hub rechnet, stammen sie noch vom vorigen Lauf
+    val shownAmp = frf?.first?.ampMm ?: amp
     DisposableEffect(Unit) { vm.shakeActive.value = true; onDispose { vm.shakeActive.value = false } }
     LazyColumn(Modifier.fillMaxWidth()) {
         item {
             SectionCard("Rüttelprüfstand") {
-                BodyText("Das Motorrad steht mit beiden Rädern auf Hydraulikstempeln. Die Stempel bewegen sich sinusförmig mit ±${fmt(Rig.AMP_MM, 0)} mm von 0,5 bis 25 Hz. Gemessen wird, was am Sitz und an den Reifen ankommt, jeweils je mm Anregung.")
+                BodyText("Das Motorrad steht mit beiden Rädern auf Hydraulikstempeln. Die Stempel bewegen sich sinusförmig mit ±${fmt(shownAmp, 0)} mm von 0,5 bis 25 Hz. Gemessen wird, was am Sitz und an den Reifen ankommt, jeweils je mm Anregung.")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (m in ShakeMode.entries) FilterChip(selected = mode == m, onClick = { vm.shakeMode.value = m }, label = { Text(m.title) })
                 }
-                if (busy) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp)); BodyText("Prüflauf mit 30 Frequenzen läuft…") }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                    Text("Hub", style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.CenterVertically))
+                    for (a in Rig.AMPS) FilterChip(selected = amp == a, onClick = { vm.shakeAmp.value = a }, label = { Text("±${fmt(a, 0)} mm") })
+                }
+                if (shownAmp < 5) BodyText("Kleiner Hub: Die Losbrechkraft in Gabel und Federbein hält das Fahrwerk fast fest. Das Motorrad federt dann vor allem auf den Reifen (Spitze bei 4–6 Hz). So fühlt sich eine schwergängige Gabel auf feinen Unebenheiten an.")
+                if (busy) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp)); BodyText("Prüflauf mit ±${fmt(amp, 0)} mm und 30 Frequenzen läuft…") }
             }
         }
         val pair = frf
@@ -401,7 +493,12 @@ private fun DamperRig(vm: LabViewModel) {
                 KnobRow(vm, st, if (front) listOf("fReb", "fLS", "fHS") else listOf("rReb", "rLS", "rHS"))
                 LineChart(
                     listOf(Series("Aktuell", cur.first, DoubleArray(cur.second.size) { cur.second[it] / 1000 }, col), Series("Serie", stk.first, DoubleArray(stk.second.size) { stk.second[it] / 1000 }, lab.stock, dashed = true)),
-                    "Kolbengeschwindigkeit m/s", "Kraft kN", yDecimals = 1
+                    "Kolbengeschwindigkeit m/s", "Kraft kN", yDecimals = 1,
+                    hLines = if (front) emptyList() else listOf(K7.CAV_F_R / 1000 to "Kavitation")
+                )
+                val d = remember(st, front) { Vehicle(st, Physics.calibration).let { if (front) it.damperF else it.damperR } }
+                BodyText("Knie (Shims öffnen): Druck ${fmt(d.comp.kneeV, 2)} m/s, Zug ${fmt(d.reb.kneeV, 2)} m/s. Darunter fließt das Öl nur durch den Bypass (Low-Speed-Einsteller), darüber zusätzlich durch das Shim-Paket. " +
+                    if (front) "Die Gabel hat einen offenen Ölkreislauf ohne Gasdruck; Kavitation ist hier nicht modelliert." else "Ab etwa 2,6 kN Druckkraft an der Kolbenstange reicht der Gasdruck nicht mehr: Die Kurve flacht ab (Kavitation), das Federbein verliert Dämpfung."
                 )
                 LineChart(
                     listOf(Series("Aktuell", loop.first, DoubleArray(loop.second.size) { loop.second[it] / 1000 }, col), Series("Serie", loopS.first, DoubleArray(loopS.second.size) { loopS.second[it] / 1000 }, lab.stock, dashed = true)),

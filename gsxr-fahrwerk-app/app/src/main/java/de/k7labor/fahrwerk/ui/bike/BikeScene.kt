@@ -222,7 +222,7 @@ fun BikeScene(
             if (showHeader) {
                 val pose = Physics.pose(veh, real.x, real.z, real.th, real.s, real.phi)
                 val head = buildList {
-                    if (real.speedKmh > 0.5) add("t ${fmt(real.t, 2)} s · ${fmt(real.speedKmh, 0)} km/h" + if (real.leanDeg > 0.5) " · Schräglage ${fmt(real.leanDeg, 0)}°" else "")
+                    if (real.speedKmh > 0.5) add("t ${fmt(real.t, 2)} s · ${fmt(real.speedKmh, 0)} km/h" + if (kotlin.math.abs(real.leanDeg) > 0.5) " · Schräglage ${fmt(kotlin.math.abs(real.leanDeg), 0)}° " + (if (real.leanDeg > 0) "rechts" else "links") else "")
                     add("Nicken ${fmt(real.pitchDeg, 2)}° · Lenkkopf ${fmt(pose.rakeDeg, 2)}° · Nachlauf ${fmt(pose.trailMm, 0)} mm")
                 }
                 var y = 4.dp.toPx()

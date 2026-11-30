@@ -5,9 +5,12 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import de.k7labor.fahrwerk.MainActivity
@@ -68,11 +71,29 @@ class ScreenshotTest {
         rule.onNodeWithText("Gabel vorn").performSemanticsAction(SemanticsActions.OnClick); pump(2); shot("2c-gabel")
         rule.onNodeWithText("Außen").performClick(); pump(2)
         rule.onNodeWithText("Bremsen").performClick(); pump(6); shot("2b-bremsen")
+        rule.onNodeWithText("Logger").performClick(); pump(4); shot("2d-logger")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(1); pump(2); shot("2e-logger-kanaele")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(2); pump(2); shot("2f-logger-kennzahlen")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(2); shot("2g-logger-verteilung")
         rule.onNodeWithText("Dämpfer").performClick(); pump(2); shot("3-daempfer")
         rule.onNodeWithText("Feder").performClick(); pump(2); shot("4-feder")
         rule.onNodeWithText("Rütteln").performClick()
         pump(80, 400)
         shot("5-ruetteln")
+        rule.onNodeWithText("Lenkung").performSemanticsAction(SemanticsActions.OnClick)
+        pump(40, 400)
+        shot("5b-lenkung")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(3); pump(2); shot("5c-lenkung-kennwerte")
+        rule.onNodeWithText("Fahrt").performSemanticsAction(SemanticsActions.OnClick); pump(2)
+        rule.onAllNodesWithText("Kurve")[0].performClick(); pump(10, 400)
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(1); pump(4); shot("2h-kurve")
+        rule.onNodeWithText("3D").performClick(); pump(4); shot("2k-3d")
+        rule.onNodeWithText("Hinten").performClick(); pump(3); shot("2l-3d-hinten")
+        rule.onNodeWithText("Links").performClick(); pump(3); shot("2m-3d-links")
+        rule.onNodeWithText("Durchsichtig").performClick(); pump(3); shot("2n-3d-technik")
+        rule.onNodeWithText("Durchsichtig").performClick(); rule.onNodeWithText("Schräg vorn").performClick(); pump(2)
+        rule.onNodeWithText("Außen").performClick(); pump(2)
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(5); pump(2); shot("2i-kurve-lenkung")
         rule.onNodeWithText("Werkstatt").performClick(); pump(2); shot("6-durchhang")
         rule.onNodeWithText("Diagnose").performClick(); pump(2); shot("7a")
         rule.onNodeWithText("Gabel taucht beim Bremsen", substring = true).performClick(); pump(2); shot("7-diagnose")
