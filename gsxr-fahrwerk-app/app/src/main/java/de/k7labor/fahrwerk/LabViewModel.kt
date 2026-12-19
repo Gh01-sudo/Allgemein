@@ -131,8 +131,8 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
                     stock to cur
                 }
                 if (cancelled()) return@collectLatest
-                if (res.first.results.size == ScenarioId.entries.size) { _stockRun.value = res.first; stockKey = key }
-                if (res.second.results.size == ScenarioId.entries.size) _run.value = res.second
+                if (res.first.results.size == ScenarioId.CLASSIC.size) { _stockRun.value = res.first; stockKey = key }
+                if (res.second.results.size == ScenarioId.CLASSIC.size) _run.value = res.second
                 _busy.value = false
             }
         }

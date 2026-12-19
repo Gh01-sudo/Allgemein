@@ -14,7 +14,7 @@ data class Pose(
     val frontAxle: Pair<Double, Double>, val rearAxle: Pair<Double, Double>, val pivot: Pair<Double, Double>
 )
 
-data class RunAll(val results: Map<ScenarioId, ScenarioResult>, val sags: Sags, val staticScore: Double, val overall: Double, val setup: Setup = Setup.STOCK)
+data class RunAll(val results: Map<ScenarioId, ScenarioResult>, val sags: Sags, val staticScore: Double, val overall: Double, val setup: Setup = Setup.STOCK, val speedKmh: Double = 0.0)
 
 object Physics {
 
@@ -91,17 +91,17 @@ object Physics {
         return (100 - dev(sg.sagF, p.sagWinF) * 6 - dev(sg.sagR, p.sagWinR) * 6).coerceIn(0.0, 100.0)
     }
 
-    fun runAll(st: Setup, speedKmh: Double, ids: List<ScenarioId> = ScenarioId.entries, cancelled: () -> Boolean = { false }): RunAll {
+    fun runAll(st: Setup, speedKmh: Double, ids: List<ScenarioId> = ScenarioId.CLASSIC, cancelled: () -> Boolean = { false }): RunAll {
         val res = LinkedHashMap<ScenarioId, ScenarioResult>()
         for (id in ids) {
             if (cancelled()) break
-            res[id] = runScenario(id, st, speedKmh, calibration)
+            res[id] = runScenario(id, st, speedKmh, calibration, cancelled = cancelled)
         }
         val sg = sags(st)
         val ss = staticScore(st, sg)
         val scored = res.values.filter { it.id.scored }
         val dyn = if (scored.isEmpty()) 0.0 else scored.sumOf { it.score } / scored.size
-        return RunAll(res, sg, ss, 0.75 * dyn + 0.25 * ss, st)
+        return RunAll(res, sg, ss, 0.75 * dyn + 0.25 * ss, st, speedKmh)
     }
 
     // ---------------- Empfehlung ----------------
