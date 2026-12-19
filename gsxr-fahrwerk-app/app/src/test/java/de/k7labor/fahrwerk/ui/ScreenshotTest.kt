@@ -98,22 +98,33 @@ class ScreenshotTest {
 
     private fun scrollTo(i: Int) { rule.onNode(hasScrollToIndexAction()).performScrollToIndex(i); pump(2) }
 
+    /** Uhr und Rechnung laufen lassen, bis cond() gilt (höchstens rund 100 s). Der Setup-Index von waitCompute() steht nur im Cockpit. */
+    private fun waitUntil(cond: () -> Boolean) {
+        for (i in 0 until 400) { pump(1); if (cond()) break }
+        pump(2)
+    }
+
     /**
-     * 1.9: Verstellen im Prüfstand. Ein Bedienvorgang (zwei schnelle Änderungen) ergibt genau ein „Vorher“:
+     * 1.9: Verstellen im Prüfstand. Ein Bedienvorgang mit Zwischenergebnis (erst 8, dann 3) ergibt genau ein „Vorher“:
      * den Stand vor dem Vorgang, nicht das Zwischenergebnis. Bild zeigt Geisterbild „Vorher“, Deltas und Regler.
      */
     @Test fun rigLiveChange() {
         rule.mainClock.autoAdvance = false
         waitCompute()
-        rule.runOnUiThread { vm.dismissHelpTip(); vm.setCalm(true) }
+        // Im Test dauert das Rechnen samt Warten länger als die Pause zwischen zwei Vorgängen: Pause hochsetzen
+        rule.runOnUiThread { vm.dismissHelpTip(); vm.setCalm(true); vm.gestureGapMs = 600_000 }
         nav(Tab.RIG)
         pump(4)
         val before = vm.run.value!!
-        Thread.sleep(1700)
-        rule.runOnUiThread { vm.set("fReb", 8.0); vm.set("fReb", 3.0) }
-        waitCompute(); pump(8)
+        rule.runOnUiThread { vm.set("fReb", 8.0) }
+        waitUntil { vm.run.value?.setup?.get("fReb") == 8.0 && !vm.busy.value }
+        org.junit.Assert.assertSame(before, vm.prevRun.value)
+        rule.runOnUiThread { vm.set("fReb", 3.0) }
+        waitUntil { vm.run.value?.setup?.get("fReb") == 3.0 && !vm.busy.value }
+        pump(4)
         val after = vm.run.value!!
         org.junit.Assert.assertEquals(3.0, after.setup["fReb"], 1e-9)
+        // Das Zwischenergebnis (8) wird nicht „Vorher“
         org.junit.Assert.assertSame(before, vm.prevRun.value)
         org.junit.Assert.assertTrue(vm.changes.value.toString(), vm.changes.value.any { it.contains("6 → 3") })
         rule.onNodeWithText("Hier verstellen", substring = true).assertExists()
@@ -121,6 +132,24 @@ class ScreenshotTest {
         shot("18-pruefstand-oben")
         scrollTo(3); shot("18a-pruefstand-vorher")
         scrollTo(4); shot("18b-messwerte-delta")
+
+        // Rückgängig ist ein eigener Vorgang, auch gleich nach dem Verstellen: „Vorher“ wird der Stand mit 3,
+        // die Leiste bietet den Weg zurück an (sonst verschwände sie und 3 wäre verloren)
+        rule.runOnUiThread { vm.undo() }
+        waitUntil { vm.run.value?.setup?.get("fReb") == 6.0 && !vm.busy.value }
+        org.junit.Assert.assertEquals(3.0, vm.prevRun.value!!.setup["fReb"], 1e-9)
+        org.junit.Assert.assertTrue(vm.changes.value.toString(), vm.changes.value.any { it.contains("3 → 6") })
+
+        // „+“ und gleich wieder zurück, dann weiter verstellen: Der Lauf ohne Änderung darf den Vorgang nicht belegen,
+        // „Vorher“ ist der Stand davor (6), nicht der Stand vor dem Rückgängig (3)
+        rule.runOnUiThread { vm.set("fReb", 4.0) }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        rule.runOnUiThread { vm.set("fReb", 6.0) }
+        waitUntil { !vm.busy.value }
+        rule.runOnUiThread { vm.set("fReb", 5.0) }
+        waitUntil { vm.run.value?.setup?.get("fReb") == 5.0 && !vm.busy.value }
+        org.junit.Assert.assertEquals(6.0, vm.prevRun.value!!.setup["fReb"], 1e-9)
+        org.junit.Assert.assertTrue(vm.changes.value.toString(), vm.changes.value.any { it.contains("6 → 5") })
     }
 
     @Test fun rigScenarios() {
@@ -164,7 +193,10 @@ class ScreenshotTest {
         // Chip liegt unterhalb des sichtbaren Bereichs in einer waagerecht scrollenden Zeile: Klick-Aktion direkt auslösen
         rule.onNodeWithText("Gabel vorn").performSemanticsAction(SemanticsActions.OnClick); pump(2); shot("2c-gabel")
         rule.onNodeWithText("Außen").performClick(); pump(2)
-        rule.onNodeWithText("Bremsen").performClick(); pump(6); shot("2b-bremsen")
+        // Situationen liegen in einer waagrecht wischbaren Zeile (1.9): Chip kann außerhalb des Bildes liegen, Klick-Aktion direkt auslösen
+        rule.onNodeWithText("Bremsen").performSemanticsAction(SemanticsActions.OnClick); pump(6)
+        org.junit.Assert.assertEquals(ScenarioId.BRAKE, vm.scenario.value)
+        shot("2b-bremsen")
         rule.onNodeWithText("Logger").performClick(); pump(4); shot("2d-logger")
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(1); pump(2); shot("2e-logger-kanaele")
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(2); pump(2); shot("2f-logger-kennzahlen")
@@ -179,7 +211,8 @@ class ScreenshotTest {
         shot("5b-lenkung")
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(3); pump(2); shot("5c-lenkung-kennwerte")
         rule.onNodeWithText("Fahrt").performSemanticsAction(SemanticsActions.OnClick); pump(2)
-        rule.onAllNodesWithText("Kurve")[0].performClick(); pump(10, 400)
+        rule.onAllNodesWithText("Kurve")[0].performSemanticsAction(SemanticsActions.OnClick); pump(10, 400)
+        org.junit.Assert.assertEquals(ScenarioId.CORNER, vm.scenario.value)
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(3); pump(4); shot("2h-kurve")
         rule.onNodeWithText("3D").performClick(); pump(4); shot("2k-3d")
         rule.onNodeWithText("Hinten").performClick(); pump(3); shot("2l-3d-hinten")

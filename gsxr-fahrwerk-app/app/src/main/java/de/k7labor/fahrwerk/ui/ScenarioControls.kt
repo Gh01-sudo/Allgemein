@@ -36,6 +36,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,11 +71,29 @@ fun ScenarioPicker(selected: ScenarioId, onSelect: (ScenarioId) -> Unit) {
 @Composable
 private fun ChipLine(ids: List<ScenarioId>, selected: ScenarioId, onSelect: (ScenarioId) -> Unit) {
     val scroll = androidx.compose.foundation.rememberScrollState()
+    // Lage und Breite je Chip (px). Wird die Situation woanders gewählt (Cockpit, Änderungsleiste, Tabelle „Alle
+    // Situationen“), läge der gewählte Chip sonst außerhalb der Zeile und nichts wäre sichtbar markiert.
+    val xs = remember(ids) { IntArray(ids.size) }
+    val ws = remember(ids) { IntArray(ids.size) }
+    androidx.compose.runtime.LaunchedEffect(selected, ids) {
+        val i = ids.indexOf(selected)
+        if (i < 0) return@LaunchedEffect
+        androidx.compose.runtime.withFrameNanos { }   // erst messen lassen
+        val vp = scroll.viewportSize
+        val left = xs[i]; val right = left + ws[i]
+        if (vp > 0 && ws[i] > 0 && (left < scroll.value || right > scroll.value + vp)) {
+            scroll.animateScrollTo((left - (vp - ws[i]) / 2).coerceIn(0, scroll.maxValue))
+        }
+    }
     Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (id in ids) FilterChip(
-            selected = selected == id, onClick = { onSelect(id) }, label = { Text(id.short, maxLines = 1, softWrap = false) },
-            modifier = Modifier.helpClick(Help.scenarioKey(id)) { onSelect(id) }
-        )
+        ids.forEachIndexed { i, id ->
+            FilterChip(
+                selected = selected == id, onClick = { onSelect(id) }, label = { Text(id.short, maxLines = 1, softWrap = false) },
+                modifier = Modifier
+                    .onPlaced { c -> xs[i] = c.positionInParent().x.toInt(); ws[i] = c.size.width }
+                    .helpClick(Help.scenarioKey(id)) { onSelect(id) }
+            )
+        }
     }
 }
 

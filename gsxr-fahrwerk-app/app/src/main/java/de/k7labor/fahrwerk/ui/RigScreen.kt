@@ -114,14 +114,20 @@ private fun DriveRig(vm: LabViewModel) {
     val focus by vm.focus.collectAsState()
     val fr = focus?.takeIf { main && it.res.id == scen }
     val res = if (main) fr?.res ?: run?.results?.get(scen) else ex?.first
-    val sres = if (main) stock?.results?.get(scen) else ex?.second
+    // Zur Vorschau gehört die Serie mit derselben Beladung und demselben Tempo, nicht die des vorigen Gesamtlaufs
+    val sres = if (main) fr?.stock ?: stock?.results?.get(scen) else ex?.second
     DisposableEffect(Unit) { vm.rigActive.value = true; onDispose { vm.rigActive.value = false } }
     // „Vorher“ (1.6, 1.9): das Ergebnis dieser Situation vor dem letzten Bedienvorgang. Beim Ziehen eines Reglers
     // bleibt es der Stand vor dem Ziehen, nicht das letzte Zwischenergebnis.
     val epoch by vm.editEpoch.collectAsState()
     // Fahrzeug immer zu dem Setup bauen, mit dem der gezeigte Verlauf gerechnet wurde
     val runSt = if (main) fr?.setup ?: run?.setup ?: st else st
-    var prevShot by remember(scen) { mutableStateOf<Shot?>(null) }
+    // Beim Öffnen (z. B. über die Änderungsleiste) gleich mit dem Stand vor der letzten Änderung vergleichen
+    var prevShot by remember(scen) {
+        mutableStateOf(
+            vm.prevRun.value?.takeIf { main && vm.changes.value.isNotEmpty() }?.let { p -> p.results[scen]?.let { Shot(it, p.setup, -1) } }
+        )
+    }
     var lastShot by remember(scen) { mutableStateOf<Shot?>(null) }
     LaunchedEffect(res) {
         val r = res ?: return@LaunchedEffect
@@ -149,7 +155,7 @@ private fun DriveRig(vm: LabViewModel) {
     val selected = selName?.let { n -> BikePart.entries.firstOrNull { it.name == n } }
     var tPlay by remember { mutableFloatStateOf(0f) }
     var speedDraft by remember(speed) { mutableFloatStateOf(speed.toFloat()) }
-    val stockRunSt = stock?.setup ?: st.toStockKeepLoad()
+    val stockRunSt = fr?.takeIf { it.stock != null }?.setup?.toStockKeepLoad() ?: stock?.setup ?: st.toStockKeepLoad()
     val veh = remember(runSt) { Vehicle(runSt, Physics.calibration) }
     val prevSt = prevShot?.setup
     val prevVeh = remember(prevSt) { prevSt?.let { Vehicle(it, Physics.calibration) } }
@@ -596,7 +602,8 @@ private fun DeltaStrip(r: ScenarioResult, p: ScenarioResult?, s: ScenarioResult?
     val ref = p ?: s ?: return
     val lab = LocalLabColors.current
     val refName = if (p != null) "vorher" else "Serie"
-    // Relative Änderung je Zahl: stärkste zwei Messwerte mit Richtung (besser/schlechter)
+    // Relative Änderung je Zahl: stärkste zwei Messwerte mit Richtung (besser/schlechter). Untergrenze 20 Anzeigeschritte,
+    // sonst gewinnt jede kleine Änderung eines Werts nahe null (0 → 1 ms wäre „100 %“).
     data class Hit(val name: String, val now: String, val d: Double, val b: Int, val dec: Int, val rel: Double)
     val hits = ArrayList<Hit>()
     for (row in kpiRows(r.id, r.lateral)) {
@@ -607,7 +614,7 @@ private fun DeltaStrip(r: ScenarioResult, p: ScenarioResult?, s: ScenarioResult?
             if (abs(d) < 0.5 * Math.pow(10.0, -row.dec.toDouble())) continue
             val sub = if (a.size > 1) (if (i == 0) " vorn" else " hinten") else ""
             val name = row.name.substringBefore(" v / h").substringBefore(" min / max") + sub
-            hits += Hit(name, fmt(a[i], row.dec), d, row.better.getOrElse(i) { 0 }, row.dec, abs(d) / maxOf(abs(b[i]), abs(a[i]), 1e-6))
+            hits += Hit(name, fmt(a[i], row.dec), d, row.better.getOrElse(i) { 0 }, row.dec, abs(d) / maxOf(abs(b[i]), abs(a[i]), 20 * Math.pow(10.0, -row.dec.toDouble())))
         }
     }
     val top = hits.filter { it.b != 0 }.sortedByDescending { it.rel }.take(2)
@@ -661,7 +668,8 @@ private fun QuickAdjust(vm: LabViewModel, st: de.k7labor.fahrwerk.physics.Setup,
         Text("Hier verstellen, Bild rechnet sofort neu", style = MaterialTheme.typography.labelLarge)
         Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((ck, label) in list) {
-                val changed = st.isChanged(ck)
+                // Wie ControlRow: Beladung (Fahrer) ist keine Abweichung von Serie
+                val changed = !de.k7labor.fahrwerk.physics.Controls.get(ck).isLoad && st.isChanged(ck)
                 FilterChip(selected = ck == k, onClick = { onKey(ck) }, label = { Text(if (changed) "$label •" else label, maxLines = 1, softWrap = false) })
             }
         }
