@@ -179,12 +179,12 @@ fun BodyText(t: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun TableRow(cells: List<String>, header: Boolean = false, weights: List<Float> = List(cells.size) { if (it == 0) 2f else 1f }, colors: List<Color?> = List(cells.size) { null }) {
+fun TableRow(cells: List<String>, header: Boolean = false, weights: List<Float> = List(cells.size) { if (it == 0) 2f else 1f }, colors: List<Color?> = List(cells.size) { null }, small: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         cells.forEachIndexed { i, t ->
             Text(
                 t, modifier = Modifier.weight(weights[i]),
-                style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+                style = if (header) MaterialTheme.typography.labelMedium else if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
                 fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
                 color = colors[i] ?: if (header) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
             )
@@ -257,5 +257,21 @@ fun SagBar(label: String, value: Double?, window: Pair<Double, Double>, max: Dou
             }
         }
         Text("Ziel ${fmt(window.first, 0)}–${fmt(window.second, 0)} mm", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Langer Hinweistext: zwei Zeilen, „mehr lesen“ klappt den ganzen Text auf (1.7). */
+@Composable
+fun MoreText(t: String, lines: Int = 2) {
+    var open by rememberSaveable(t) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (open) Int.MAX_VALUE else lines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+        Text(
+            if (open) "weniger zeigen" else "mehr lesen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.clickable(role = Role.Button, onClickLabel = if (open) "weniger zeigen" else "ganzen Text zeigen") { open = !open }.padding(vertical = 4.dp)
+        )
     }
 }

@@ -17,6 +17,7 @@ import de.k7labor.fahrwerk.MainActivity
 import de.k7labor.fahrwerk.LabViewModel
 import de.k7labor.fahrwerk.Tab
 import de.k7labor.fahrwerk.MoreTab
+import de.k7labor.fahrwerk.physics.ScenarioId
 import de.k7labor.fahrwerk.physics.Checks
 import org.junit.Rule
 import org.junit.Test
@@ -85,6 +86,44 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.setTheme(de.k7labor.fahrwerk.data.ThemeMode.AUTO); vm.loadStock() }; pump(2)
         nav(Tab.MORE, MoreTab.GLOSSARY); shot("15-glossar")
         rule.runOnUiThread { vm.helpKey.value = "c:fReb" }; pump(3); shot("14-info")
+    }
+
+    private fun waitExtra(id: ScenarioId) {
+        for (i in 0 until 400) {
+            pump(1, 300)
+            if (vm.extra.value?.first?.id == id && !vm.extraBusy.value) break
+        }
+        pump(4)
+    }
+
+    private fun scrollTo(i: Int) { rule.onNode(hasScrollToIndexAction()).performScrollToIndex(i); pump(2) }
+
+    @Test fun rigScenarios() {
+        rule.mainClock.autoAdvance = false
+        waitCompute()
+        rule.runOnUiThread { vm.dismissHelpTip(); vm.setCalm(true); vm.set("fLS", 10.0) }
+        waitCompute(); pump(6)
+        nav(Tab.RIG)
+        rule.runOnUiThread { vm.scenario.value = ScenarioId.CHICANE }
+        waitExtra(ScenarioId.CHICANE)
+        shot("11-wechselkurve")
+        scrollTo(2); rule.onNodeWithText("Situation einstellen").performClick(); pump(2); shot("11b-regler")
+        rule.runOnUiThread { vm.setParam(ScenarioId.CHICANE, "lean", 34.0) }
+        waitExtra(ScenarioId.CHICANE)
+        scrollTo(3); shot("11a-wechselkurve-bild")
+        scrollTo(4); shot("11e-messwerte")
+        scrollTo(5); shot("11f-vergleich")
+        scrollTo(12); shot("11c-rahmen-fahrer")
+        scrollTo(13); shot("11d-gas-bremse")
+        rule.runOnUiThread { vm.resetParams(ScenarioId.CHICANE); vm.scenario.value = ScenarioId.CUSTOM }
+        waitExtra(ScenarioId.CUSTOM)
+        scrollTo(2); shot("13-baukasten")
+        rule.onNodeWithText("Abschnitt 2").performClick(); pump(2); shot("13a-abschnitt")
+        scrollTo(3); rule.onNodeWithText("Strecken speichern").performClick(); pump(2); shot("13b-strecken-speichern")
+        rule.runOnUiThread { vm.scenario.value = ScenarioId.LAP }
+        waitExtra(ScenarioId.LAP)
+        scrollTo(3); shot("12-runde")
+        rule.onNodeWithText("3D").performClick(); pump(4); shot("12a-runde-3d")
     }
 
     @Test fun allScreens() {

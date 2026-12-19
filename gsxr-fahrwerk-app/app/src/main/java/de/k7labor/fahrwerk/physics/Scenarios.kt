@@ -788,6 +788,9 @@ fun runScenario(
 }
 
 /** Situationen mit Längsdynamik: hier zählen Stoppie und Wheelie. */
+/** Situationen mit Längsdynamik (Bremsen, Gas): zeigen Schlupf. */
+val ScenarioId.longitudinal: Boolean get() = this in LONGITUDINAL
+
 private val LONGITUDINAL = setOf(ScenarioId.BRAKE, ScenarioId.FULLBRAKE, ScenarioId.ACCEL, ScenarioId.WHEELIE, ScenarioId.TRAILBRAKE, ScenarioId.EXIT)
 
 private fun axleKpi(tr: Trace, x: FloatArray, fz: FloatArray, travel: Double, static: Double, tEnd: Double): AxleKpi {
