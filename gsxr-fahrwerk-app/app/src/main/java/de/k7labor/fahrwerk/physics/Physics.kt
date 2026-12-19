@@ -1,6 +1,7 @@
 package de.k7labor.fahrwerk.physics
 
 import kotlin.math.abs
+import kotlinx.coroutines.async
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -97,6 +98,38 @@ object Physics {
             if (cancelled()) break
             res[id] = runScenario(id, st, speedKmh, calibration, cancelled = cancelled)
         }
+        return assemble(res, st, speedKmh)
+    }
+
+    /**
+     * Wie [runAll], aber die Situationen laufen gleichzeitig auf allen Kernen (1.9). Die Rechnungen sind
+     * voneinander unabhängig (jede baut eigenes Fahrzeug, eigene Sim). [have] enthält schon gerechnete
+     * Ergebnisse zu genau diesem Setup und Tempo (z. B. die zuerst gezeigte Situation); sie werden übernommen.
+     * Reihenfolge der Ergebnisse wie [ids], damit Tabellen und Index gleich bleiben.
+     */
+    suspend fun runAllParallel(
+        st: Setup, speedKmh: Double, ids: List<ScenarioId> = ScenarioId.CLASSIC,
+        have: Map<ScenarioId, ScenarioResult> = emptyMap(), cancelled: () -> Boolean = { false }
+    ): RunAll = kotlinx.coroutines.coroutineScope {
+        // Lange Rechnungen zuerst starten, dann verteilen sich die kurzen auf die frei werdenden Kerne
+        val todo = ids.filter { it !in have }.sortedByDescending { COST[it] ?: 1 }
+        val jobs = todo.associateWith { id ->
+            async(kotlinx.coroutines.Dispatchers.Default) { runScenario(id, st, speedKmh, calibration, cancelled = cancelled) }
+        }
+        val res = LinkedHashMap<ScenarioId, ScenarioResult>()
+        for (id in ids) {
+            val r = have[id] ?: jobs[id]?.await() ?: continue
+            res[id] = r
+        }
+        // Abgebrochen: unvollständige Verläufe nicht als Ergebnis ausgeben
+        if (cancelled()) res.clear()
+        assemble(res, st, speedKmh)
+    }
+
+    /** Ungefähre Rechenzeit je Situation (relativ), gemessen auf dem Rechner: Kurve und Lenkimpuls dauern am längsten. */
+    private val COST = mapOf(ScenarioId.CORNER to 6, ScenarioId.PULSE to 4, ScenarioId.COUNTRY to 2)
+
+    private fun assemble(res: Map<ScenarioId, ScenarioResult>, st: Setup, speedKmh: Double): RunAll {
         val sg = sags(st)
         val ss = staticScore(st, sg)
         val scored = res.values.filter { it.id.scored }

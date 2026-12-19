@@ -1,6 +1,9 @@
 package de.k7labor.fahrwerk.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -107,18 +110,28 @@ private fun DriveRig(vm: LabViewModel) {
     // Klassische Situationen mit Standardwerten kommen aus dem Gesamtlauf, alles andere rechnet das Modell beim Ansehen
     val main = remember(scen, scenParams) { vm.inMainRun(scen) }
     val ex = extra?.takeIf { it.first.id == scen }
-    val res = if (main) run?.results?.get(scen) else ex?.first
+    // 1.9: Die gezeigte Situation kommt als Erstes aus der Rechnung, noch bevor alle anderen fertig sind
+    val focus by vm.focus.collectAsState()
+    val fr = focus?.takeIf { main && it.res.id == scen }
+    val res = if (main) fr?.res ?: run?.results?.get(scen) else ex?.first
     val sres = if (main) stock?.results?.get(scen) else ex?.second
     DisposableEffect(Unit) { vm.rigActive.value = true; onDispose { vm.rigActive.value = false } }
-    // „Vorher“ (1.6): das zuletzt gezeigte Ergebnis dieser Situation, sobald nach dem Öffnen etwas verstellt wurde
-    var prevRes by remember(scen) { mutableStateOf<ScenarioResult?>(null) }
-    var lastRes by remember(scen) { mutableStateOf<ScenarioResult?>(null) }
+    // „Vorher“ (1.6, 1.9): das Ergebnis dieser Situation vor dem letzten Bedienvorgang. Beim Ziehen eines Reglers
+    // bleibt es der Stand vor dem Ziehen, nicht das letzte Zwischenergebnis.
+    val epoch by vm.editEpoch.collectAsState()
+    // Fahrzeug immer zu dem Setup bauen, mit dem der gezeigte Verlauf gerechnet wurde
+    val runSt = if (main) fr?.setup ?: run?.setup ?: st else st
+    var prevShot by remember(scen) { mutableStateOf<Shot?>(null) }
+    var lastShot by remember(scen) { mutableStateOf<Shot?>(null) }
     LaunchedEffect(res) {
         val r = res ?: return@LaunchedEffect
-        if (lastRes != null && lastRes !== r) prevRes = lastRes
-        lastRes = r
+        val last = lastShot
+        if (last != null && last.res !== r && (last.epoch != epoch || prevShot == null)) prevShot = last
+        lastShot = Shot(r, runSt, epoch)
     }
-    var refPrev by rememberSaveable { mutableStateOf(false) }
+    val prevRes = prevShot?.res
+    // 1.9: gestrichelt standardmäßig „Vorher“, sobald es das gibt; sonst Serie
+    var refPrev by rememberSaveable { mutableStateOf(true) }
     val usePrev = refPrev && prevRes != null
     val ref = if (usePrev) prevRes else sres
     val refName = if (usePrev) "Vorher" else "Serie"
@@ -130,15 +143,16 @@ private fun DriveRig(vm: LabViewModel) {
     var technical by rememberSaveable { mutableStateOf(false) }
     var threeD by rememberSaveable { mutableStateOf(false) }
     var orbit by remember { mutableStateOf(View3D.THREE_Q.orbit) }
-    var ghostOn by rememberSaveable { mutableStateOf(true) }
+    var ghostMode by rememberSaveable { mutableStateOf(GhostMode.PREV) }
+    var quickKey by rememberSaveable { mutableStateOf("fReb") }
     var selName by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = selName?.let { n -> BikePart.entries.firstOrNull { it.name == n } }
     var tPlay by remember { mutableFloatStateOf(0f) }
     var speedDraft by remember(speed) { mutableFloatStateOf(speed.toFloat()) }
-    // Fahrzeug immer zu dem Setup bauen, mit dem der gezeigte Verlauf gerechnet wurde
-    val runSt = run?.setup ?: st
     val stockRunSt = stock?.setup ?: st.toStockKeepLoad()
     val veh = remember(runSt) { Vehicle(runSt, Physics.calibration) }
+    val prevSt = prevShot?.setup
+    val prevVeh = remember(prevSt) { prevSt?.let { Vehicle(it, Physics.calibration) } }
     val stockVeh = remember(stockRunSt) { Vehicle(stockRunSt, Physics.calibration) }
     LaunchedEffect(calm) { if (calm) playing = false }
 
@@ -191,7 +205,16 @@ private fun DriveRig(vm: LabViewModel) {
                     val k = if (exaggerate) 3.0 else 1.0
                     val real = SceneState.fromTrace(res, frame)
                     val drawn = if (exaggerate) SceneState.fromTrace(res, frame, k) else real
-                    val ghost = if (ghostOn && sres != null) stockVeh to SceneState.fromTrace(sres, frameAt(sres.trace.t, sres.trace.size, tPlay), k) else null
+                    // Geisterbild (1.9): „Vorher“ zeigt den Stand vor der letzten Änderung, sonst Serie
+                    val pr = prevRes; val pv = prevVeh
+                    val ghostPrev = ghostMode == GhostMode.PREV && pr != null && pv != null
+                    val ghost = when {
+                        ghostPrev -> pv!! to SceneState.fromTrace(pr!!, frameAt(pr.trace.t, pr.trace.size, tPlay), k)
+                        ghostMode != GhostMode.OFF && sres != null -> stockVeh to SceneState.fromTrace(sres, frameAt(sres.trace.t, sres.trace.size, tPlay), k)
+                        else -> null
+                    }
+                    val ghostLabel = if (ghostPrev) "Vorher" else "Serie"
+                    DeltaStrip(res, prevRes, sres)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                         SegmentedButton(selected = !threeD && !technical, onClick = { threeD = false; technical = false }, shape = SegmentedButtonDefaults.itemShape(0, 3)) { Text("Außen") }
                         SegmentedButton(selected = !threeD && technical, onClick = { threeD = false; technical = true }, shape = SegmentedButtonDefaults.itemShape(1, 3)) { Text("Technik") }
@@ -210,10 +233,11 @@ private fun DriveRig(vm: LabViewModel) {
                         BikeScene(
                             veh, drawn, real, res.road, k, ghost, technical, selected, { selName = it?.name },
                             onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
-                            exaggerated = exaggerate, scene = sceneFor(res.id)
+                            exaggerated = exaggerate, scene = sceneFor(res.id), ghostLabel = ghostLabel
                         )
                         SceneHint("Bauteil oder weißen Einsteller antippen · waagrecht wischen = Zeit · zwei Finger = Zoom")
                     }
+                    QuickAdjust(vm, st, quickKey) { quickKey = it }
                     Slider(value = tPlay.coerceIn(0f, tMax), onValueChange = { tPlay = it; playing = false }, valueRange = 0f..tMax,
                         modifier = Modifier.semantics { contentDescription = "Zeitleiste"; stateDescription = "${fmt(tPlay.toDouble(), 2)} von ${fmt(tMax.toDouble(), 2)} Sekunden" })
                     val dtS = if (tr.size > 1) tr.t[1] - tr.t[0] else 0.01f
@@ -236,8 +260,12 @@ private fun DriveRig(vm: LabViewModel) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for ((r, l) in listOf(1f to "Echtzeit", 0.25f to "¼", 0.1f to "⅒", 0.02f to "1/50")) FilterChip(selected = abs(rate - r) < r * 0.02f, onClick = { rate = r }, label = { Text(l) })
                     }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                        Text("Geisterbild", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.align(Alignment.CenterVertically))
+                        for (g in GhostMode.entries) FilterChip(selected = ghostMode == g, onClick = { ghostMode = g }, label = { Text(g.label) })
+                    }
+                    if (ghostMode == GhostMode.PREV && prevRes == null) BodyText("„Vorher“ erscheint, sobald du etwas verstellst. Bis dahin zeigt das Geisterbild die Serie.")
                     FlowRow(verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = ghostOn, onCheckedChange = { ghostOn = it }); Text(" Serie als Geisterbild") }
                         Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = exaggerate, onCheckedChange = { exaggerate = it }); Text(" Bewegung ×3") }
                         Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = calm, onCheckedChange = { vm.setCalm(it) }); Text(" Ruhige Darstellung") }
                     }
@@ -446,67 +474,198 @@ private fun frameAt(ts: FloatArray, n: Int, t: Float): Int {
 @Composable
 private fun scoreColor(v: Double) = LocalLabColors.current.let { if (v >= 80) it.good else if (v >= 62) it.warn else it.bad }
 
-/** Zeile der Messwerte-Tabelle: Name, Erklärung (Schlüssel) und Text je Ergebnis. */
-private class KpiRow(val name: String, val help: String, val f: (ScenarioResult) -> String)
+/**
+ * Zeile der Messwerte-Tabelle: Name, Erklärung (Schlüssel) und Text je Ergebnis.
+ * 1.9: [nums] liefert die Zahlen hinter dem Text (eine oder zwei, z. B. vorn / hinten), [better] je Zahl
+ * +1 = mehr ist besser, −1 = weniger ist besser, 0 = weder noch; [dec] Nachkommastellen der Anzeige.
+ */
+private class KpiRow(
+    val name: String, val help: String, val dec: Int = 0, val better: IntArray = intArrayOf(0),
+    val nums: ((ScenarioResult) -> DoubleArray)? = null, val f: (ScenarioResult) -> String
+)
+
+private fun d1(v: Double) = doubleArrayOf(v)
+private fun d2(a: Double, b: Double) = doubleArrayOf(a, b)
+private val LESS = intArrayOf(-1); private val LESS2 = intArrayOf(-1, -1)
+private val MORE = intArrayOf(1); private val MORE2 = intArrayOf(1, 1)
+private val NEUTRAL2 = intArrayOf(0, 0)
 
 private fun kpiRows(id: ScenarioId, lateral: Boolean): List<KpiRow> {
     val rows = mutableListOf(
-        KpiRow("Gabel genutzt", "m:travel") { "${fmt(it.front.maxX, 0)} mm" },
-        KpiRow("Heck genutzt (Rad)", "m:travel") { "${fmt(it.rear.maxX, 0)} mm" },
-        KpiRow("Radlastschwankung v / h", "m:cv") { "${fmt(it.front.cv * 100, 0)} / ${fmt(it.rear.cv * 100, 0)} %" },
-        KpiRow("Ohne Bodenkontakt v / h", "m:lift") { "${fmt(it.front.liftMs, 0)} / ${fmt(it.rear.liftMs, 0)} ms" },
-        KpiRow("Sitzbeschleunigung", "m:seat") { "${fmt(it.veh.seatRms, 2)} m/s²" },
-        KpiRow("Nicken min / max", "m:pitch") { "${fmt(it.veh.minPitch, 1)} / ${fmt(it.veh.maxPitch, 1)}°" },
-        KpiRow("Beruhigung v / h", "m:settle") { "${fmt(it.front.settle, 2)} / ${fmt(it.rear.settle, 2)} s" }
+        KpiRow("Gabel genutzt", "m:travel", 0, intArrayOf(0), { d1(it.front.maxX) }) { "${fmt(it.front.maxX, 0)} mm" },
+        KpiRow("Heck genutzt (Rad)", "m:travel", 0, intArrayOf(0), { d1(it.rear.maxX) }) { "${fmt(it.rear.maxX, 0)} mm" },
+        KpiRow("Radlastschwankung v / h", "m:cv", 0, LESS2, { d2(it.front.cv * 100, it.rear.cv * 100) }) { "${fmt(it.front.cv * 100, 0)} / ${fmt(it.rear.cv * 100, 0)} %" },
+        KpiRow("Ohne Bodenkontakt v / h", "m:lift", 0, LESS2, { d2(it.front.liftMs, it.rear.liftMs) }) { "${fmt(it.front.liftMs, 0)} / ${fmt(it.rear.liftMs, 0)} ms" },
+        KpiRow("Sitzbeschleunigung", "m:seat", 2, LESS, { d1(it.veh.seatRms) }) { "${fmt(it.veh.seatRms, 2)} m/s²" },
+        KpiRow("Nicken min / max", "m:pitch", 1, NEUTRAL2, { d2(it.veh.minPitch, it.veh.maxPitch) }) { "${fmt(it.veh.minPitch, 1)} / ${fmt(it.veh.maxPitch, 1)}°" },
+        KpiRow("Beruhigung v / h", "m:settle", 2, LESS2, { d2(it.front.settle, it.rear.settle) }) { "${fmt(it.front.settle, 2)} / ${fmt(it.rear.settle, 2)} s" }
     )
     if (id == ScenarioId.BRAKE || id == ScenarioId.FULLBRAKE || id == ScenarioId.TRAILBRAKE) {
-        rows += KpiRow("Mittlere Verzögerung", "m:decel") { "${fmt(it.veh.meanDecel, 2)} g" }
-        rows += KpiRow("Bremsweg im Verlauf", "m:decel") { "${fmt(it.veh.distance, 1)} m" }
-        rows += KpiRow("Vorderrad blockiert", "m:lock") { "${fmt(it.veh.frontLockMs, 0)} ms" }
-        rows += KpiRow("Hinterrad abgehoben", "m:lock") { "${fmt(it.veh.stoppieMs, 0)} ms" }
+        rows += KpiRow("Mittlere Verzögerung", "m:decel", 2, MORE, { d1(it.veh.meanDecel) }) { "${fmt(it.veh.meanDecel, 2)} g" }
+        rows += KpiRow("Bremsweg im Verlauf", "m:decel", 1, LESS, { d1(it.veh.distance) }) { "${fmt(it.veh.distance, 1)} m" }
+        rows += KpiRow("Vorderrad blockiert", "m:lock", 0, LESS, { d1(it.veh.frontLockMs) }) { "${fmt(it.veh.frontLockMs, 0)} ms" }
+        rows += KpiRow("Hinterrad abgehoben", "m:lock", 0, LESS, { d1(it.veh.stoppieMs) }) { "${fmt(it.veh.stoppieMs, 0)} ms" }
     }
     if (lateral && id != ScenarioId.PULSE) {
         if (id == ScenarioId.CORNER) rows += KpiRow("Schräglage Ziel", "m:lean") { "${fmt(it.veh.leanTarget, 0)}°" }
         rows += KpiRow(if (id == ScenarioId.CORNER) "Schräglage erreicht" else "Größte Schräglage", "m:lean") { if (it.veh.crash) "Sturz" else "${fmt(it.veh.maxLean, 0)}°" }
-        rows += KpiRow("Abweichung von der Linie", "m:lean") { "${fmt(it.veh.leanDev, 1)}°" }
-        rows += KpiRow("Höchste Haftungsausnutzung", "m:latuse") { "${fmt(it.veh.latUseMax * 100, 0)} %" }
-        rows += KpiRow("Reifen an der Haftgrenze", "m:latuse") { "${fmt(it.veh.slideMs, 0)} ms" }
+        rows += KpiRow("Abweichung von der Linie", "m:lean", 1, LESS, { d1(it.veh.leanDev) }) { "${fmt(it.veh.leanDev, 1)}°" }
+        rows += KpiRow("Höchste Haftungsausnutzung", "m:latuse", 0, LESS, { d1(it.veh.latUseMax * 100) }) { "${fmt(it.veh.latUseMax * 100, 0)} %" }
+        rows += KpiRow("Reifen an der Haftgrenze", "m:latuse", 0, LESS, { d1(it.veh.slideMs) }) { "${fmt(it.veh.slideMs, 0)} ms" }
     }
     if (id == ScenarioId.PULSE) {
-        rows += KpiRow("Lenkausschlag nach Schlag", "m:steer") { "${fmt(it.veh.steerPeak, 1)}°" }
-        rows += KpiRow("Rest vor Übernahme", "m:steer") { "${fmt(it.veh.steerRest, 2)}°" }
+        rows += KpiRow("Lenkausschlag nach Schlag", "m:steer", 1, LESS, { d1(it.veh.steerPeak) }) { "${fmt(it.veh.steerPeak, 1)}°" }
+        rows += KpiRow("Rest vor Übernahme", "m:steer", 2, LESS, { d1(it.veh.steerRest) }) { "${fmt(it.veh.steerRest, 2)}°" }
         rows += KpiRow("Gestürzt", "m:steer") { if (it.veh.crash) "ja" else "nein" }
     }
     if (id == ScenarioId.ACCEL || id == ScenarioId.WHEELIE || id == ScenarioId.EXIT) {
-        rows += KpiRow("Vorderrad abgehoben", "m:wheelie") { "${fmt(it.veh.wheelieMs, 0)} ms" }
-        rows += KpiRow("Hinterrad dreht durch", "m:wheelie") { "${fmt(it.veh.spinMs, 0)} ms" }
-        rows += KpiRow("Endtempo", "m:wheelie") { "${fmt(it.veh.vEnd, 0)} km/h" }
+        rows += KpiRow("Vorderrad abgehoben", "m:wheelie", 0, LESS, { d1(it.veh.wheelieMs) }) { "${fmt(it.veh.wheelieMs, 0)} ms" }
+        rows += KpiRow("Hinterrad dreht durch", "m:wheelie", 0, LESS, { d1(it.veh.spinMs) }) { "${fmt(it.veh.spinMs, 0)} ms" }
+        rows += KpiRow("Endtempo", "m:wheelie", 0, MORE, { d1(it.veh.vEnd) }) { "${fmt(it.veh.vEnd, 0)} km/h" }
     }
-    rows += KpiRow("Komfort", "comfort") { fmt(it.sF.comfort, 0) }
-    rows += KpiRow("Haftung v / h", "grip") { "${fmt(it.sF.grip, 0)} / ${fmt(it.sR.grip, 0)}" }
-    rows += KpiRow("Kontrolle v / h", "control") { "${fmt(it.sF.control, 0)} / ${fmt(it.sR.control, 0)}" }
-    rows += KpiRow("Reserve v / h", "reserve") { "${fmt(it.sF.reserve, 0)} / ${fmt(it.sR.reserve, 0)}" }
+    rows += KpiRow("Komfort", "comfort", 0, MORE, { d1(it.sF.comfort) }) { fmt(it.sF.comfort, 0) }
+    rows += KpiRow("Haftung v / h", "grip", 0, MORE2, { d2(it.sF.grip, it.sR.grip) }) { "${fmt(it.sF.grip, 0)} / ${fmt(it.sR.grip, 0)}" }
+    rows += KpiRow("Kontrolle v / h", "control", 0, MORE2, { d2(it.sF.control, it.sR.control) }) { "${fmt(it.sF.control, 0)} / ${fmt(it.sR.control, 0)}" }
+    rows += KpiRow("Reserve v / h", "reserve", 0, MORE2, { d2(it.sF.reserve, it.sR.reserve) }) { "${fmt(it.sF.reserve, 0)} / ${fmt(it.sR.reserve, 0)}" }
     return rows
 }
 
-/** Messwerte (1.6): Jetzt, Vorher (falls vorhanden) und Serie nebeneinander. */
+/** Messwerte (1.6, 1.9): Jetzt, Änderung gegenüber Vorher (grün = besser, rot = schlechter) und Serie. */
 @Composable
 private fun KpiTable(r: ScenarioResult, s: ScenarioResult, p: ScenarioResult?) {
     SectionCard("Messwerte", help = "v:kpi", trailing = { ScorePill(r.score) }) {
-        val hl = MaterialTheme.colorScheme.primary
-        if (p != null) TableRow(listOf("Größe", "Jetzt", "Vorher", "Serie"), header = true, weights = listOf(1.6f, 1f, 1f, 1f))
+        val w = listOf(1.6f, 1f, 1f, 1f)
+        if (p != null) TableRow(listOf("Größe", "Jetzt", "± Vorher", "Serie"), header = true, weights = w)
         else TableRow(listOf("Größe", "Jetzt", "Serie"), header = true, weights = listOf(1.6f, 1f, 1f))
+        if (p != null) Row(Modifier.fillMaxWidth().helpClick("v:kpi"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Note", style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1.6f))
+            Text(fmt(r.score, 0), style = MaterialTheme.typography.labelSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(deltaAnnotated(doubleArrayOf(r.score - p.score), MORE, 0), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+            Text(fmt(s.score, 0), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f))
+        }
         for (row in kpiRows(r.id, r.lateral)) {
             val now = row.f(r)
-            Row(Modifier.fillMaxWidth().helpClick(row.help)) {
+            Row(Modifier.fillMaxWidth().helpClick(row.help), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (p != null) {
-                    val before = row.f(p)
-                    TableRow(listOf(row.name, now, before, row.f(s)), weights = listOf(1.6f, 1f, 1f, 1f), colors = listOf(null, if (now != before) hl else null, null, null), small = true)
+                    val dn = row.nums?.let { n -> val a = n(r); val b = n(p); DoubleArray(minOf(a.size, b.size)) { a[it] - b[it] } }
+                    Text(row.name, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1.6f).padding(vertical = 3.dp))
+                    Text(now, style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f).padding(vertical = 3.dp))
+                    Text(
+                        if (dn != null) deltaAnnotated(dn, row.better, row.dec)
+                        else androidx.compose.ui.text.AnnotatedString(if (now != row.f(p)) "vorher ${row.f(p)}" else "–"),
+                        style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f).padding(vertical = 3.dp)
+                    )
+                    Text(row.f(s), style = MaterialTheme.typography.labelSmall, modifier = Modifier.weight(1f).padding(vertical = 3.dp))
                 } else TableRow(listOf(row.name, now, row.f(s)), weights = listOf(1.6f, 1f, 1f))
             }
         }
-        if (p != null) BodyText("Farbig in „Jetzt“ = hat sich durch die letzte Änderung verändert. Zeile lange drücken = Erklärung.", Modifier.padding(top = 4.dp))
-        else BodyText("Zeile lange drücken = Erklärung.", Modifier.padding(top = 4.dp))
+        if (p != null) BodyText("± Vorher: Änderung durch die letzte Verstellung. Grün = besser, rot = schlechter, grau = weder noch. Zeile lange drücken = Erklärung.", Modifier.padding(top = 4.dp))
+        else BodyText("Zeile lange drücken = Erklärung. Sobald du etwas verstellst, zeigt eine Spalte die Änderung gegenüber vorher.", Modifier.padding(top = 4.dp))
+    }
+}
+
+/** „+3 / −1“, je Zahl grün (besser), rot (schlechter) oder grau; Änderungen unter der Anzeigegenauigkeit als „0“. */
+@Composable
+private fun deltaAnnotated(d: DoubleArray, better: IntArray, dec: Int): androidx.compose.ui.text.AnnotatedString {
+    val lab = LocalLabColors.current
+    val neutral = MaterialTheme.colorScheme.onSurfaceVariant
+    val half = 0.5 * Math.pow(10.0, -dec.toDouble())
+    return androidx.compose.ui.text.buildAnnotatedString {
+        d.forEachIndexed { i, v ->
+            if (i > 0) append(" / ")
+            val b = better.getOrElse(i) { better.lastOrNull() ?: 0 }
+            val tiny = abs(v) < half
+            val c = when { tiny || b == 0 -> neutral; v * b > 0 -> lab.good; else -> lab.bad }
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = c, fontWeight = if (tiny) null else androidx.compose.ui.text.font.FontWeight.SemiBold))
+            append(if (tiny) "0" else signed(v, dec))
+            pop()
+        }
+    }
+}
+
+/** Zahl mit Vorzeichen und echtem Minuszeichen. */
+private fun signed(v: Double, dec: Int): String = (if (v > 0) "+" else "−") + fmt(abs(v), dec)
+
+/**
+ * Leiste über dem Bild (1.9): Note der Situation vorher → jetzt und die zwei Messwerte, die sich durch die
+ * letzte Änderung am stärksten verändert haben. Ohne „Vorher“ der Vergleich mit Serie.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DeltaStrip(r: ScenarioResult, p: ScenarioResult?, s: ScenarioResult?) {
+    val ref = p ?: s ?: return
+    val lab = LocalLabColors.current
+    val refName = if (p != null) "vorher" else "Serie"
+    // Relative Änderung je Zahl: stärkste zwei Messwerte mit Richtung (besser/schlechter)
+    data class Hit(val name: String, val now: String, val d: Double, val b: Int, val dec: Int, val rel: Double)
+    val hits = ArrayList<Hit>()
+    for (row in kpiRows(r.id, r.lateral)) {
+        val n = row.nums ?: continue
+        val a = n(r); val b = n(ref)
+        for (i in 0 until minOf(a.size, b.size)) {
+            val d = a[i] - b[i]
+            if (abs(d) < 0.5 * Math.pow(10.0, -row.dec.toDouble())) continue
+            val sub = if (a.size > 1) (if (i == 0) " vorn" else " hinten") else ""
+            val name = row.name.substringBefore(" v / h").substringBefore(" min / max") + sub
+            hits += Hit(name, fmt(a[i], row.dec), d, row.better.getOrElse(i) { 0 }, row.dec, abs(d) / maxOf(abs(b[i]), abs(a[i]), 1e-6))
+        }
+    }
+    val top = hits.filter { it.b != 0 }.sortedByDescending { it.rel }.take(2)
+    val dScore = r.score - ref.score
+    FlowRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DeltaChip("Note ${fmt(ref.score, 0)} → ${fmt(r.score, 0)}", if (abs(dScore) < 0.5) "±0" else signed(dScore, 0), if (abs(dScore) < 0.5) null else if (dScore > 0) lab.good else lab.bad)
+        for (h in top) DeltaChip("${h.name} ${h.now}", signed(h.d, h.dec), if (h.d * h.b > 0) lab.good else lab.bad)
+        if (top.isEmpty() && abs(dScore) < 0.5) Text("gleich wie $refName", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+        else Text("gegenüber $refName", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+    }
+}
+
+@Composable
+private fun DeltaChip(label: String, delta: String, color: androidx.compose.ui.graphics.Color?) {
+    Row(
+        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text("$label ", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+        Text(delta, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = color ?: MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Was das Geisterbild zeigt (1.9). */
+private enum class GhostMode(val label: String) { PREV("Vorher"), STOCK("Serie"), OFF("Aus") }
+
+/** Ein gezeigtes Ergebnis mit dem Setup, zu dem es gehört, und dem Bedienvorgang, in dem es entstand. */
+private class Shot(val res: ScenarioResult, val setup: de.k7labor.fahrwerk.physics.Setup, val epoch: Int)
+
+/** Einsteller, die direkt unter dem Bild verstellt werden können (1.9), mit kurzer Beschriftung. */
+private val QUICK = listOf(
+    "fReb" to "Zug v", "fLS" to "Druck v langsam", "fHS" to "Druck v schnell", "fPre" to "Vorspannung v",
+    "rReb" to "Zug h", "rLS" to "Druck h langsam", "rHS" to "Druck h schnell", "rPre" to "Vorspannung h",
+    "rShim" to "Heckhöhe", "fProt" to "Gabel durchgesteckt", "pF" to "Luftdruck v", "pR" to "Luftdruck h", "rider" to "Fahrer"
+)
+
+/**
+ * Verstellen ohne Wechsel zu „Einstellen“ (1.9): Einsteller wählen, mit −/+ oder Regler verstellen,
+ * das Bild darüber rechnet sofort neu. Nur Einsteller, die es im Modell gibt, werden angeboten.
+ */
+@Composable
+private fun QuickAdjust(vm: LabViewModel, st: de.k7labor.fahrwerk.physics.Setup, key: String, onKey: (String) -> Unit) {
+    val list = remember { QUICK.filter { (k, _) -> de.k7labor.fahrwerk.physics.Controls.all.any { it.key == k } } }
+    if (list.isEmpty()) return
+    val k = if (list.any { it.first == key }) key else list.first().first
+    val c = de.k7labor.fahrwerk.physics.Controls.get(k)
+    Column(
+        Modifier.fillMaxWidth().padding(top = 6.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text("Hier verstellen, Bild rechnet sofort neu", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((ck, label) in list) {
+                val changed = st.isChanged(ck)
+                FilterChip(selected = ck == k, onClick = { onKey(ck) }, label = { Text(if (changed) "$label •" else label, maxLines = 1, softWrap = false) })
+            }
+        }
+        ControlRow(c, st[k], k in Content.UNSURE_STOCK, { vm.set(k, it) }, { vm.step(k, it) })
     }
 }
 

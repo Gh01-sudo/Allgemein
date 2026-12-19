@@ -1,6 +1,7 @@
 package de.k7labor.fahrwerk.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,17 +66,18 @@ fun ChangeBar(vm: LabViewModel) {
             )
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp, end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Index ${fmt(p.overall, 1)} → ${fmt(r.overall, 1)}", deltaText(dIdx), dIdx)
-                top?.let { (id, d) -> Chip(id.short, deltaText(d), d) }
+                // 1.9: Antippen zeigt die am stärksten betroffene Situation im Prüfstand
+                top?.let { (id, d) -> Chip(id.short + " ▸", deltaText(d), d, Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "Im Prüfstand ansehen") { vm.showScenario(id) }) }
             }
         }
     }
 }
 
 @Composable
-private fun Chip(label: String, delta: String, d: Double) {
+private fun Chip(label: String, delta: String, d: Double, modifier: Modifier = Modifier) {
     val lab = LocalLabColors.current
     val c = when { abs(d) < 0.05 -> MaterialTheme.colorScheme.onSurface; d > 0 -> lab.good; else -> lab.bad }
-    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 8.dp, vertical = 4.dp)) {
+    Box(Modifier.clip(RoundedCornerShape(12.dp)).then(modifier).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 8.dp, vertical = 4.dp)) {
         Row {
             Text("$label ", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
             Text(delta, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, fontWeight = FontWeight.SemiBold, color = c)

@@ -1,6 +1,7 @@
 package de.k7labor.fahrwerk.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -58,17 +59,19 @@ import kotlin.math.abs
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ScenarioPicker(selected: ScenarioId, onSelect: (ScenarioId) -> Unit) {
+    // 1.9: je Gruppe eine waagrecht wischbare Zeile statt vieler Zeilen, damit das Bild im Prüfstand höher rutscht
     Text("Grundsituationen (zählen für den Setup-Index)", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (id in ScenarioId.CLASSIC) FilterChip(
-            selected = selected == id, onClick = { onSelect(id) }, label = { Text(id.short) },
-            modifier = Modifier.helpClick(Help.scenarioKey(id)) { onSelect(id) }
-        )
-    }
-    Text("Weitere Fahrsituationen", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (id in ScenarioId.entries.filter { !it.classic }) FilterChip(
-            selected = selected == id, onClick = { onSelect(id) }, label = { Text(id.short) },
+    ChipLine(ScenarioId.CLASSIC, selected, onSelect)
+    Text("Weitere Fahrsituationen (wischen)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+    ChipLine(ScenarioId.entries.filter { !it.classic }, selected, onSelect)
+}
+
+@Composable
+private fun ChipLine(ids: List<ScenarioId>, selected: ScenarioId, onSelect: (ScenarioId) -> Unit) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (id in ids) FilterChip(
+            selected = selected == id, onClick = { onSelect(id) }, label = { Text(id.short, maxLines = 1, softWrap = false) },
             modifier = Modifier.helpClick(Help.scenarioKey(id)) { onSelect(id) }
         )
     }

@@ -85,7 +85,9 @@ fun BikeScene(
     height: Dp = 300.dp,
     showHeader: Boolean = true,
     /** Kulisse (1.8): Landstraße, Stadt, Rennstrecke … oder Werkstatt im Stand. */
-    scene: Scene = Scene.COUNTRY
+    scene: Scene = Scene.COUNTRY,
+    /** Beschriftung des Geisterbilds: „Serie“ oder „Vorher“ (1.9). */
+    ghostLabel: String = "Serie"
 ) {
     val lab = LocalLabColors.current
     val scheme = MaterialTheme.colorScheme
@@ -240,7 +242,7 @@ fun BikeScene(
             val ra = scr(V2(frame.rearAxle.x, ground(frame.rearAxle.x)))
             label("${fmt(real.fzF / 1000, 2)} kN", Offset(fa.x - 20.dp.toPx(), fa.y + 6.dp.toPx()), colors.front)
             label("${fmt(real.fzR / 1000, 2)} kN", Offset(ra.x - 20.dp.toPx(), ra.y + 6.dp.toPx()), colors.rear)
-            if (ghost != null) label("- - Serie", Offset(size.width - 62.dp.toPx(), 4.dp.toPx()), Color(0xFF8A8F96))
+            if (ghost != null) label("- - $ghostLabel", Offset(size.width - 66.dp.toPx(), 4.dp.toPx()), Color(0xFF8A8F96))
             if (exaggerated) label("Bewegung ×3 gezeichnet, Zahlen echt", Offset(6.dp.toPx(), size.height), lab.warn)
             if (zoom > 1.01f) label("Zoom ${fmt(zoom.toDouble(), 1)}×", Offset(size.width - 70.dp.toPx(), 62.dp.toPx()))
         }

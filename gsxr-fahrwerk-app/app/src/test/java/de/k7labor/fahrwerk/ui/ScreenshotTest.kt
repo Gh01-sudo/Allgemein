@@ -98,6 +98,31 @@ class ScreenshotTest {
 
     private fun scrollTo(i: Int) { rule.onNode(hasScrollToIndexAction()).performScrollToIndex(i); pump(2) }
 
+    /**
+     * 1.9: Verstellen im Prüfstand. Ein Bedienvorgang (zwei schnelle Änderungen) ergibt genau ein „Vorher“:
+     * den Stand vor dem Vorgang, nicht das Zwischenergebnis. Bild zeigt Geisterbild „Vorher“, Deltas und Regler.
+     */
+    @Test fun rigLiveChange() {
+        rule.mainClock.autoAdvance = false
+        waitCompute()
+        rule.runOnUiThread { vm.dismissHelpTip(); vm.setCalm(true) }
+        nav(Tab.RIG)
+        pump(4)
+        val before = vm.run.value!!
+        Thread.sleep(1700)
+        rule.runOnUiThread { vm.set("fReb", 8.0); vm.set("fReb", 3.0) }
+        waitCompute(); pump(8)
+        val after = vm.run.value!!
+        org.junit.Assert.assertEquals(3.0, after.setup["fReb"], 1e-9)
+        org.junit.Assert.assertSame(before, vm.prevRun.value)
+        org.junit.Assert.assertTrue(vm.changes.value.toString(), vm.changes.value.any { it.contains("6 → 3") })
+        rule.onNodeWithText("Hier verstellen", substring = true).assertExists()
+        rule.onNodeWithText("Note", substring = true).assertExists()
+        shot("18-pruefstand-oben")
+        scrollTo(3); shot("18a-pruefstand-vorher")
+        scrollTo(4); shot("18b-messwerte-delta")
+    }
+
     @Test fun rigScenarios() {
         rule.mainClock.autoAdvance = false
         waitCompute()
