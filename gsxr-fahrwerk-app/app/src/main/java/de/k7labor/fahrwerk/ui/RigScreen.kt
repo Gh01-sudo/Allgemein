@@ -5,6 +5,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,7 +14,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -179,10 +184,78 @@ private fun DriveRig(vm: LabViewModel) {
         }
     }
 
-    LazyColumn(Modifier.fillMaxWidth()) {
-        stickyHeader(key = "changebar") {
-            if (busy || extraBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            ChangeBar(vm)
+    // 1.10: Beim Verstellen bleibt die Simulation oben stehen; Einsteller, Messwerte und Diagramme scrollen darunter.
+    // Auf niedrigen Bildschirmen (quer gehaltenes Handy) wäre darunter kaum Platz: dort standardmäßig nicht angeheftet.
+    val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    var pinned by rememberSaveable { mutableStateOf(screenH >= 640) }
+    val sceneH = if (screenH >= 800) 230.dp else 190.dp
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Angeheftet nur, solange unter dem Bild noch Platz für die Liste bleibt. Die Wahl überlebt das Drehen des Handys:
+    // quer oder im geteilten Bildschirm schöbe das Bild sonst Einsteller und den Knopf zum Lösen ganz aus dem Bild.
+    val canPin = maxHeight >= sceneH + 190.dp
+    val pinNow = pinned && canPin
+
+    // Bild der Simulation (2D oder 3D) samt Zeitleiste; oben angeheftet oder in der Liste
+    val sceneBlock: @Composable (Boolean) -> Unit = { compact ->
+        if (res == null) {
+            // Angeheftet den Platz halten, solange die Situation rechnet: sonst springt die Liste darunter hoch und wieder herunter
+            if (compact) Box(Modifier.fillMaxWidth().height(sceneH + 84.dp), contentAlignment = Alignment.Center) { BodyText("Rechnet…") }
+            else BodyText("Rechnet…", Modifier.padding(16.dp))
+        } else {
+            val tr = res.trace
+            val tMax = tr.t[tr.size - 1]
+            val frame = frameAt(tr.t, tr.size, tPlay)
+            val k = if (exaggerate) 3.0 else 1.0
+            val real = SceneState.fromTrace(res, frame)
+            val drawn = if (exaggerate) SceneState.fromTrace(res, frame, k) else real
+            // Geisterbild (1.9): „Vorher“ zeigt den Stand vor der letzten Änderung, sonst Serie
+            val pr = prevRes; val pv = prevVeh
+            val ghostPrev = ghostMode == GhostMode.PREV && pr != null && pv != null
+            val ghost = when {
+                ghostPrev -> pv!! to SceneState.fromTrace(pr!!, frameAt(pr.trace.t, pr.trace.size, tPlay), k)
+                ghostMode != GhostMode.OFF && sres != null -> stockVeh to SceneState.fromTrace(sres, frameAt(sres.trace.t, sres.trace.size, tPlay), k)
+                else -> null
+            }
+            val ghostLabel = if (ghostPrev) "Vorher" else "Serie"
+            DeltaStrip(res, prevRes, sres, compact)
+            val h = if (compact) sceneH else 300.dp
+            if (threeD) {
+                // Nur die Kurve biegt die Straße; der Lenkimpuls fährt geradeaus (dort pendelt das Motorrad, nicht die Straße)
+                val roadK = if (res.lateral && res.id != ScenarioId.PULSE) drawn.roadCurvature else 0.0
+                Bike3DScene(veh, drawn, { x -> res.road(x) * k }, orbit, { orbit = it }, technical, selected, { selName = it?.name }, exaggerated = exaggerate, roadCurvature = roadK, scene = sceneFor(res.id), height = h)
+            } else {
+                BikeScene(
+                    veh, drawn, real, res.road, k, ghost, technical, selected, { selName = it?.name },
+                    onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
+                    exaggerated = exaggerate, scene = sceneFor(res.id), ghostLabel = ghostLabel, height = h
+                )
+            }
+            val dtS = if (tr.size > 1) tr.t[1] - tr.t[0] else 0.01f
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FilledTonalIconButton(onClick = { playing = false; tPlay = (tPlay - dtS).coerceAtLeast(0f) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "Ein Bild zurück" }) { Text("⏮") }
+                FilledTonalIconButton(onClick = { playing = !playing }, modifier = Modifier.size(36.dp).semantics { contentDescription = if (playing) "Pause" else "Abspielen" }) { Text(if (playing) "⏸" else "▶") }
+                FilledTonalIconButton(onClick = { playing = false; tPlay = (tPlay + dtS).coerceAtMost(tMax) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "Ein Bild vor" }) { Text("⏭") }
+                Slider(value = tPlay.coerceIn(0f, tMax), onValueChange = { tPlay = it; playing = false }, valueRange = 0f..tMax,
+                    modifier = Modifier.weight(1f).semantics { contentDescription = "Zeitleiste"; stateDescription = "${fmt(tPlay.toDouble(), 2)} von ${fmt(tMax.toDouble(), 2)} Sekunden" })
+                Text("${fmt(tPlay.toDouble(), 2)} s", style = MaterialTheme.typography.labelMedium)
+                if (canPin) FilledTonalIconButton(onClick = { pinned = !pinNow }, modifier = Modifier.size(36.dp).semantics { contentDescription = if (pinNow) "Bild lösen" else "Bild oben anheften" }) { Text(if (pinNow) "⇣" else "📌") }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        if (busy || extraBusy) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
+        if (pinNow) Column(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 4.dp)
+        ) { sceneBlock(true) }
+    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+        // Nie 0 dp hoch: eine leere erste Zeile überspringt die Liste, sie hinge dann am Eintrag darunter, und die Leiste
+        // „Letzte Änderung“ mit Rückgängig erschiene nach dem Verstellen oberhalb des sichtbaren Bereichs
+        item(key = "changebar") { Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) { ChangeBar(vm) } }
+        // Auch während eine Situation rechnet: sonst rutscht die Situationswahl darunter beim Umschalten hoch und wieder herunter
+        item(key = "quick") {
+            SectionCard { QuickAdjust(vm, st, quickKey) { quickKey = it } }
         }
         item {
             SectionCard("Fahrsituation", help = Help.scenarioKey(scen)) {
@@ -204,81 +277,47 @@ private fun DriveRig(vm: LabViewModel) {
         if (extraBusy && !main) item { BodyText("„${scen.short}“ rechnet…", Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         item {
             SectionCard("Prüfstand-Ansicht", help = "v:gestures") {
-                if (res == null) BodyText("Rechnet…") else {
-                    val tr = res.trace
-                    val tMax = tr.t[tr.size - 1]
-                    val frame = frameAt(tr.t, tr.size, tPlay)
-                    val k = if (exaggerate) 3.0 else 1.0
-                    val real = SceneState.fromTrace(res, frame)
-                    val drawn = if (exaggerate) SceneState.fromTrace(res, frame, k) else real
-                    // Geisterbild (1.9): „Vorher“ zeigt den Stand vor der letzten Änderung, sonst Serie
-                    val pr = prevRes; val pv = prevVeh
-                    val ghostPrev = ghostMode == GhostMode.PREV && pr != null && pv != null
-                    val ghost = when {
-                        ghostPrev -> pv!! to SceneState.fromTrace(pr!!, frameAt(pr.trace.t, pr.trace.size, tPlay), k)
-                        ghostMode != GhostMode.OFF && sres != null -> stockVeh to SceneState.fromTrace(sres, frameAt(sres.trace.t, sres.trace.size, tPlay), k)
-                        else -> null
-                    }
-                    val ghostLabel = if (ghostPrev) "Vorher" else "Serie"
-                    DeltaStrip(res, prevRes, sres)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-                        SegmentedButton(selected = !threeD && !technical, onClick = { threeD = false; technical = false }, shape = SegmentedButtonDefaults.itemShape(0, 3)) { Text("Außen") }
-                        SegmentedButton(selected = !threeD && technical, onClick = { threeD = false; technical = true }, shape = SegmentedButtonDefaults.itemShape(1, 3)) { Text("Technik") }
-                        SegmentedButton(selected = threeD, onClick = { threeD = true }, shape = SegmentedButtonDefaults.itemShape(2, 3)) { Text("3D") }
-                    }
-                    if (threeD) {
-                        // Nur die Kurve biegt die Straße; der Lenkimpuls fährt geradeaus (dort pendelt das Motorrad, nicht die Straße)
-                        val roadK = if (res.lateral && res.id != ScenarioId.PULSE) drawn.roadCurvature else 0.0
-                        Bike3DScene(veh, drawn, { x -> res.road(x) * k }, orbit, { orbit = it }, technical, selected, { selName = it?.name }, exaggerated = exaggerate, roadCurvature = roadK, scene = sceneFor(res.id))
-                        SceneHint("Ein Finger dreht · zwei Finger = Abstand · Bauteil antippen · doppelt tippen = zurück")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (v in View3D.entries) FilterChip(selected = orbit == v.orbit, onClick = { orbit = v.orbit }, label = { Text(v.label) })
-                            FilterChip(selected = technical, onClick = { technical = !technical }, label = { Text("Durchsichtig") })
-                        }
-                    } else {
-                        BikeScene(
-                            veh, drawn, real, res.road, k, ghost, technical, selected, { selName = it?.name },
-                            onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
-                            exaggerated = exaggerate, scene = sceneFor(res.id), ghostLabel = ghostLabel
-                        )
-                        SceneHint("Bauteil oder weißen Einsteller antippen · waagrecht wischen = Zeit · zwei Finger = Zoom")
-                    }
-                    QuickAdjust(vm, st, quickKey) { quickKey = it }
-                    Slider(value = tPlay.coerceIn(0f, tMax), onValueChange = { tPlay = it; playing = false }, valueRange = 0f..tMax,
-                        modifier = Modifier.semantics { contentDescription = "Zeitleiste"; stateDescription = "${fmt(tPlay.toDouble(), 2)} von ${fmt(tMax.toDouble(), 2)} Sekunden" })
-                    val dtS = if (tr.size > 1) tr.t[1] - tr.t[0] else 0.01f
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        FilledTonalIconButton(onClick = { playing = false; tPlay = (tPlay - dtS).coerceAtLeast(0f) }, modifier = Modifier.semantics { contentDescription = "Ein Bild zurück" }) { Text("⏮") }
-                        FilledTonalButton(onClick = { playing = !playing }) { Text(if (playing) "Pause" else "Abspielen") }
-                        FilledTonalIconButton(onClick = { playing = false; tPlay = (tPlay + dtS).coerceAtMost(tMax) }, modifier = Modifier.semantics { contentDescription = "Ein Bild vor" }) { Text("⏭") }
-                        Text("${fmt(tPlay.toDouble(), 3)} s", style = MaterialTheme.typography.labelLarge)
-                    }
-                    // Stufenlose Zeitlupe (1.5): Echtzeit bis 1/100, logarithmisch
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Zeitlupe", style = MaterialTheme.typography.bodyLarge)
-                        Slider(
-                            value = (-kotlin.math.log10(rate)).coerceIn(0f, 2f), onValueChange = { rate = Math.pow(10.0, -it.toDouble()).toFloat() },
-                            valueRange = 0f..2f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-                                .semantics { contentDescription = "Zeitlupe"; stateDescription = rateText(rate) }
-                        )
-                        Text(rateText(rate), style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for ((r, l) in listOf(1f to "Echtzeit", 0.25f to "¼", 0.1f to "⅒", 0.02f to "1/50")) FilterChip(selected = abs(rate - r) < r * 0.02f, onClick = { rate = r }, label = { Text(l) })
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
-                        Text("Geisterbild", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.align(Alignment.CenterVertically))
-                        for (g in GhostMode.entries) FilterChip(selected = ghostMode == g, onClick = { ghostMode = g }, label = { Text(g.label) })
-                    }
-                    if (ghostMode == GhostMode.PREV && prevRes == null) BodyText("„Vorher“ erscheint, sobald du etwas verstellst. Bis dahin zeigt das Geisterbild die Serie.")
-                    FlowRow(verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = exaggerate, onCheckedChange = { exaggerate = it }); Text(" Bewegung ×3") }
-                        Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = calm, onCheckedChange = { vm.setCalm(it) }); Text(" Ruhige Darstellung") }
-                    }
-                    if (calm) BodyText("Ruhige Darstellung: Nichts läuft von selbst. Mit „Abspielen“, der Zeitleiste oder Wischen im Bild weiterschalten.")
-                    Spacer(Modifier.height(6.dp))
-                    PartChips(selected) { selName = it?.name }
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+                    SegmentedButton(selected = !threeD && !technical, onClick = { threeD = false; technical = false }, shape = SegmentedButtonDefaults.itemShape(0, 3)) { Text("Außen") }
+                    SegmentedButton(selected = !threeD && technical, onClick = { threeD = false; technical = true }, shape = SegmentedButtonDefaults.itemShape(1, 3)) { Text("Technik") }
+                    SegmentedButton(selected = threeD, onClick = { threeD = true }, shape = SegmentedButtonDefaults.itemShape(2, 3)) { Text("3D") }
                 }
+                if (!pinNow) sceneBlock(false)
+                if (threeD) {
+                    SceneHint("Ein Finger dreht · zwei Finger = Abstand · Bauteil antippen · doppelt tippen = zurück")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (v in View3D.entries) FilterChip(selected = orbit == v.orbit, onClick = { orbit = v.orbit }, label = { Text(v.label) })
+                        FilterChip(selected = technical, onClick = { technical = !technical }, label = { Text("Durchsichtig") })
+                    }
+                } else SceneHint("Bauteil oder weißen Einsteller antippen · waagrecht wischen = Zeit · zwei Finger = Zoom")
+                if (canPin) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = pinNow, onCheckedChange = { pinned = it }); Text(" Bild beim Scrollen oben festhalten")
+                }
+                // Stufenlose Zeitlupe (1.5): Echtzeit bis 1/100, logarithmisch
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Zeitlupe", style = MaterialTheme.typography.bodyLarge)
+                    Slider(
+                        value = (-kotlin.math.log10(rate)).coerceIn(0f, 2f), onValueChange = { rate = Math.pow(10.0, -it.toDouble()).toFloat() },
+                        valueRange = 0f..2f, modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+                            .semantics { contentDescription = "Zeitlupe"; stateDescription = rateText(rate) }
+                    )
+                    Text(rateText(rate), style = MaterialTheme.typography.bodyLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((r, l) in listOf(1f to "Echtzeit", 0.25f to "¼", 0.1f to "⅒", 0.02f to "1/50")) FilterChip(selected = abs(rate - r) < r * 0.02f, onClick = { rate = r }, label = { Text(l) })
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.Center) {
+                    Text("Geisterbild", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.align(Alignment.CenterVertically))
+                    for (g in GhostMode.entries) FilterChip(selected = ghostMode == g, onClick = { ghostMode = g }, label = { Text(g.label) })
+                }
+                if (ghostMode == GhostMode.PREV && prevRes == null) BodyText("„Vorher“ erscheint, sobald du etwas verstellst. Bis dahin zeigt das Geisterbild die Serie.")
+                FlowRow(verticalArrangement = Arrangement.Center, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = exaggerate, onCheckedChange = { exaggerate = it }); Text(" Bewegung ×3") }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Switch(checked = calm, onCheckedChange = { vm.setCalm(it) }); Text(" Ruhige Darstellung") }
+                }
+                if (calm) BodyText("Ruhige Darstellung: Nichts läuft von selbst. Mit „▶“, der Zeitleiste oder Wischen im Bild weiterschalten.")
+                Spacer(Modifier.height(6.dp))
+                PartChips(selected) { selName = it?.name }
             }
         }
         if (res != null && selected != null) item {
@@ -462,6 +501,8 @@ private fun DriveRig(vm: LabViewModel) {
             Spacer(Modifier.height(24.dp))
         }
     }
+    }
+    }
 }
 
 /** „Echtzeit“, „1/4 Echtzeit“ … „1/100 Echtzeit“. */
@@ -598,7 +639,7 @@ private fun signed(v: Double, dec: Int): String = (if (v > 0) "+" else "−") + 
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DeltaStrip(r: ScenarioResult, p: ScenarioResult?, s: ScenarioResult?) {
+private fun DeltaStrip(r: ScenarioResult, p: ScenarioResult?, s: ScenarioResult?, compact: Boolean = false) {
     val ref = p ?: s ?: return
     val lab = LocalLabColors.current
     val refName = if (p != null) "vorher" else "Serie"
@@ -619,12 +660,18 @@ private fun DeltaStrip(r: ScenarioResult, p: ScenarioResult?, s: ScenarioResult?
     }
     val top = hits.filter { it.b != 0 }.sortedByDescending { it.rel }.take(2)
     val dScore = r.score - ref.score
-    FlowRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val chips: @Composable () -> Unit = {
         DeltaChip("Note ${fmt(ref.score, 0)} → ${fmt(r.score, 0)}", if (abs(dScore) < 0.5) "±0" else signed(dScore, 0), if (abs(dScore) < 0.5) null else if (dScore > 0) lab.good else lab.bad)
         for (h in top) DeltaChip("${h.name} ${h.now}", signed(h.d, h.dec), if (h.d * h.b > 0) lab.good else lab.bad)
-        if (top.isEmpty() && abs(dScore) < 0.5) Text("gleich wie $refName", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
-        else Text("gegenüber $refName", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
+        Text(
+            if (top.isEmpty() && abs(dScore) < 0.5) "gleich wie $refName" else "gegenüber $refName",
+            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
     }
+    // Angeheftet: eine wischbare Zeile, damit das Bild nicht nach unten rutscht
+    if (compact) Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { chips() }
+    else FlowRow(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { chips() }
 }
 
 @Composable

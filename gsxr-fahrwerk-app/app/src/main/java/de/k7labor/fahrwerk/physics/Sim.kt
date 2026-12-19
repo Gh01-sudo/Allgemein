@@ -15,6 +15,8 @@ import kotlin.math.tanh
 /** Straßenhöhe (m) unter Rad 0 (vorn) bzw. 1 (hinten) an der Stelle x (m) zur Zeit t (s). */
 fun interface Road {
     fun height(wheel: Int, x: Double, t: Double): Double
+    /** Steigung der Fläche, auf der das Rad aufsteht (1.10, Reifen-Hüllkurve); 0 = Kraft senkrecht wie bisher. */
+    fun slope(wheel: Int, x: Double, t: Double): Double = 0.0
 }
 
 val FLAT_ROAD = Road { _, _, _ -> 0.0 }
@@ -111,6 +113,8 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
     /** Gabelbiegung längs (m an der Achse, + = nach hinten). */
     var bend = 0.0
     private var nPerp0 = Double.NaN
+    /** Steigung unter dem Vorderrad im letzten Schritt (1.10): die schräge Aufstandskraft an Kanten drückt auch quer auf die Gabel. */
+    private var slopeFLast = 0.0
     /** Auftrieb vorn/hinten (N). */
     var liftF = 0.0
     var liftR = 0.0
@@ -187,8 +191,9 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             forkFric = 0.0
             forkF = v.forkForce(sMm, 0.0, oil = oilDampingFactor(v.st.tOil))
         } else {
-            // Querkraft auf die Achse aus den Reifenkräften des letzten Schritts (explizit, 0,2 ms Versatz)
-            val nPerp = fxF * ruz - fzF * rux
+            // Querkraft auf die Achse aus den Reifenkräften des letzten Schritts (explizit, 0,2 ms Versatz),
+            // samt Längsanteil der schrägen Aufstandskraft an Kanten (1.10)
+            val nPerp = (fxF - fzF * slopeFLast) * ruz - fzF * rux
             if (nPerp0.isNaN()) nPerp0 = nPerp
             // Gabelbiegung: folgt der Änderung der Querkraft mit Antwortzeit 6 ms
             val target = (nPerp - nPerp0) / K7.FORK_BEND_K
@@ -211,6 +216,9 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         }
         dPrevF = deltaF
         reF = v.rf - max(deltaF, 0.0) / 3
+        // An Kanten steht die Aufstandskraft schräg (1.10): Anstieg bremst das Rad, Abfall schiebt es
+        val slopeF = if (fzF > 0) road.slope(0, pfX, t) else 0.0
+        slopeFLast = slopeF
         fxF = 0.0
         if (!static && !lockX) {
             val vx = vfX
@@ -219,7 +227,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             kapF += dt * (ref / K7.RELAX_LEN) * (kappa - kapF)
             fxF = tyreLongForce(kapF, fzF, mu * gripF, latUseF)
         }
-        addForce(fxF, fzF)
+        addForce(fxF - fzF * slopeF, fzF)
 
         // --- Hinterrad und Schwinge ---
         val beta = th + q[4] + PI
@@ -242,6 +250,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         }
         dPrevR = deltaR
         reR = v.rr - max(deltaR, 0.0) / 3
+        val slopeR = if (fzR > 0) road.slope(1, prX, t) else 0.0
         fxR = 0.0
         if (!static && !lockX) {
             val vx = vrX
@@ -250,7 +259,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             kapR += dt * (ref / K7.RELAX_LEN) * (kappa - kapR)
             fxR = tyreLongForce(kapR, fzR, mu * gripR, latUseR)
         }
-        addForce(fxR, fzR)
+        addForce(fxR - fzR * slopeR, fzR)
 
         // Kettenzug: Kraft am Hinterrad entlang des oberen (Antrieb) bzw. unteren Kettentrums (Motorbremse)
         chainF = 0.0

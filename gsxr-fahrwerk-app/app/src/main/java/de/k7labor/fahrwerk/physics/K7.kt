@@ -266,6 +266,7 @@ object K7 {
         Assumption("Luftpolster Gabel", "260 cm³ je Holm, 14,5 cm², Exponent 1,4", "Ölstand +1 mm ≈ −1,7 cm³ Luft"),
         Assumption("Ausfederanschlag", "300 N/mm mit 2500 Ns/m Dämpfung", "Gedämpft, damit das Rad beim Ausfedern nicht ungedämpft schwingt"),
         Assumption("Reifen senkrecht", "175 N/mm vorn bei 2,5 bar · 210 N/mm hinten bei 2,9 bar (kalt, Reifen 60 °C), Dämpfung 1200 / 1600 Ns/m", "Steifigkeit skaliert mit Warmdruck^0,9"),
+        Assumption("Reifen über Kanten (1.10)", "Achse folgt der Hüllkurve eines Kreises mit Reifenradius 300 / 311 mm; Aufstandskraft steht an Kanten schräg (bremst beim Auffahren)", "Starrer Ring statt Punktkontakt, vereinfacht nach Zegelaar/Pacejka; kurze Löcher werden überbrückt, Kanten werden zur Rampe"),
         Assumption("Reifen längs", "Magic Formula B 16 · C 1,4 · E 0,1: Haftmaximum bei rund 13 % Schlupf, rutschend etwa 80 % davon, Einlauflänge 0,15 m", "Reibwert je Profil: trocken 1,05–1,25, nass 0,70"),
         Assumption("Antrieb", "Primär 1,553 · Ritzel 17 / Kettenrad 43 · 530er Kette · 92 % Wirkungsgrad", "Getriebestufen aus Datenblatt, Primär und Kettenräder nicht doppelt geprüft"),
         Assumption("Motor", "Volllastkurve mit 117 Nm bei 10.000 /min, Begrenzer 13.500 /min", "Vereinfachte Kurve, keine Elektronik"),
