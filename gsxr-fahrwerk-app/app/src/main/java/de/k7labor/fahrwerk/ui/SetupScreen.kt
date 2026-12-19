@@ -80,7 +80,8 @@ fun SetupScreen(vm: LabViewModel) {
                 }
                 BikeScene(
                     sim.veh, state, state, { 0.0 }, 1.0, stockSim.veh to SceneState.fromSim(stockSim), technical, selected,
-                    { selName = it?.name }, onScrub = null, exaggerated = false, height = 270.dp, showHeader = false
+                    { selName = it?.name }, onScrub = null, exaggerated = false, height = 270.dp, showHeader = false,
+                    scene = de.k7labor.fahrwerk.ui.bike.Scene.GARAGE
                 )
                 SceneHint("Bauteil oder weißen Einsteller antippen · zwei Finger = Zoom · gestrichelt = Serie")
                 Spacer(Modifier.height(6.dp))

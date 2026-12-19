@@ -32,8 +32,15 @@ class Mesh(cap: Int = 4096) {
     var p = DoubleArray(cap * 9); private set
     var mat = arrayOfNulls<Mat>(cap); private set
     var part = IntArray(cap); private set
-    /** 0 = Fahrbahn (kein Schatten, nicht wählbar), 1 = Motorrad, 2 = Markierung auf der Fahrbahn (wie 0, aber danach gezeichnet). */
+    /** 0 = Fahrbahn (kein Schatten, nicht wählbar), 1 = Motorrad, 2 = Markierung auf der Fahrbahn (wie 0, aber danach gezeichnet),
+     *  3 = Kulisse am Straßenrand (wird mit dem Motorrad nach Tiefe sortiert, ohne Schatten, nicht wählbar). */
     var kind = IntArray(cap); private set
+    /** Gruppe (≥ 0): alle Dreiecke einer Gruppe bekommen eine gemeinsame Tiefe, sonst sortieren große Flächen falsch. */
+    var group = IntArray(cap); private set
+    var curGroup = -1
+    var groups = 0; private set
+    /** Neue Gruppe für ein Kulissen-Objekt beginnen. */
+    fun newGroup() { curGroup = groups++ }
     /** Eckennormalen für weiche Schattierung (9 Werte je Dreieck); gilt nur, wo [smooth] gesetzt ist. */
     var nrm = DoubleArray(cap * 9); private set
     var smooth = BooleanArray(cap); private set
@@ -47,7 +54,7 @@ class Mesh(cap: Int = 4096) {
         p[o] = ax; p[o + 1] = ay; p[o + 2] = az
         p[o + 3] = bx; p[o + 4] = by; p[o + 5] = bz
         p[o + 6] = cx; p[o + 7] = cy; p[o + 8] = cz
-        mat[n] = m; part[n] = curPart; kind[n] = curKind; smooth[n] = false
+        mat[n] = m; part[n] = curPart; kind[n] = curKind; smooth[n] = false; group[n] = curGroup
         n++
     }
 
@@ -71,7 +78,7 @@ class Mesh(cap: Int = 4096) {
 
     private fun grow() {
         p = p.copyOf(p.size * 2); mat = mat.copyOf(mat.size * 2); part = part.copyOf(part.size * 2); kind = kind.copyOf(kind.size * 2)
-        nrm = nrm.copyOf(nrm.size * 2); smooth = smooth.copyOf(smooth.size * 2)
+        nrm = nrm.copyOf(nrm.size * 2); smooth = smooth.copyOf(smooth.size * 2); group = group.copyOf(group.size * 2)
     }
 
     /** Wendet eine Abbildung auf die Dreiecke [from, until) an. */
@@ -294,6 +301,14 @@ class Camera(target: V3, o: Orbit, val width: Float, val height: Float) {
     fun depth(x: Double, y: Double, z: Double) = (x - eye.x) * fx.x + (y - eye.y) * fx.y + (z - eye.z) * fx.z
     fun sx(x: Double, y: Double, z: Double, d: Double) = (cx + focal * ((x - eye.x) * rt.x + (y - eye.y) * rt.y + (z - eye.z) * rt.z) / d).toFloat()
     fun sy(x: Double, y: Double, z: Double, d: Double) = (cy - focal * ((x - eye.x) * up.x + (y - eye.y) * up.y + (z - eye.z) * up.z) / d).toFloat()
+
+    /** Bildhöhe des Horizonts (Fluchtpunkt der waagrechten Blickrichtung). */
+    fun horizonY(): Float {
+        val h = sqrt(fx.x * fx.x + fx.y * fx.y).coerceAtLeast(1e-6)
+        val dx = fx.x / h; val dy = fx.y / h
+        val du = dx * up.x + dy * up.y; val df = dx * fx.x + dy * fx.y
+        return (cy - focal * du / df.coerceAtLeast(1e-6)).toFloat()
+    }
 }
 
 /** Ergebnis für die Zeichenfläche: sortierte Dreiecke als Bildschirmkoordinaten plus Farben. */
@@ -346,7 +361,7 @@ object Bike3D {
      * @param curvature Bahnkrümmung 1/m (+ = Linkskurve) aus Giergeschwindigkeit / Tempo: Die Fahrbahn biegt sich
      * als Kreisbogen um das Motorrad, das selbst tangential zur Bahn steht.
      */
-    fun build(f: BikeFrame, leanDeg: Double, steerDeg: Double, road: (Double) -> Double, o: Options, curvature: Double = 0.0): Mesh {
+    fun build(f: BikeFrame, leanDeg: Double, steerDeg: Double, road: (Double) -> Double, o: Options, curvature: Double = 0.0, scene: Scene = Scene.COUNTRY, night: Boolean = false): Mesh {
         val m = Mesh()
         val veh = f.veh
         val c = BikeColors(accent = androidx.compose.ui.graphics.Color(o.accent), front = androidx.compose.ui.graphics.Color.Blue, rear = androidx.compose.ui.graphics.Color.Red, highlight = androidx.compose.ui.graphics.Color.Yellow, text = androidx.compose.ui.graphics.Color.Black)
@@ -384,7 +399,11 @@ object Bike3D {
             val x0 = f.pivot.x - 10.0; val x1 = f.pivot.x + 30.0   // weit genug voraus, damit man die Kurve kommen sieht
             val asphalt = Mat(o.roadAsphalt, 0.05, 6.0)
             val line = Mat(o.roadLine, 0.1, 8.0)
-            val shoulder = Mat(0xFF7A8C6A.toInt(), 0.02, 4.0)
+            val shoulder = Mat(when (scene) {
+                Scene.TOWN, Scene.WORKS -> if (night) 0xFF3A3F46.toInt() else 0xFFB4B8BD.toInt()
+                Scene.TRACK -> if (night) 0xFF2E3A2C.toInt() else 0xFF6E9A5A.toInt()
+                else -> if (night) 0xFF24361F.toInt() else 0xFF7A9C62.toInt()
+            }, 0.02, 4.0)
             val step = 0.25
             val xs = Math.floor(x0 / step) * step
             fun strip(x: Double, za: Double, zb: Double, ya: Double, yb: Double, mat: Mat) =
@@ -404,9 +423,15 @@ object Bike3D {
                 val za = road(x) + 0.002; val zb = road(x + step) + 0.002
                 // Randlinie durchgehend, Leitlinie 3 m Strich / 3 m Lücke (verkleinert: 1 m / 1 m)
                 strip(x, za, zb, -2.55, -2.45, line)
-                if (Math.floorMod(Math.floor(x).toLong(), 2L) == 0L) strip(x, za, zb, 1.85, 1.95, line)
+                if (scene == Scene.TRACK) {
+                    // rot-weiße Curbs an beiden Rändern
+                    val kerb = if (Math.floorMod(Math.floor(x).toLong(), 2L) == 0L) Mat(0xFFD32F2F.toInt(), 0.1, 8.0) else line
+                    strip(x, za, zb, -3.1, -2.6, kerb); strip(x, za, zb, 2.0, 2.5, kerb)
+                } else if (scene == Scene.WORKS) strip(x, za, zb, 1.85, 1.95, Mat(0xFFFFC107.toInt(), 0.1, 8.0))
+                else if (Math.floorMod(Math.floor(x).toLong(), 2L) == 0L) strip(x, za, zb, 1.85, 1.95, line)
                 x += step
             }
+            roadside(m, scene, night, x0, x1, road)
         }
         bendRoad(m, 0, m.n, (f.frontAxle.x + f.rearAxle.x) / 2, curvature)
         m.curKind = 1
@@ -594,6 +619,132 @@ object Bike3D {
         Shapes.sphere(m, head.at(0.0) + V3(fwd.x, 0.0, fwd.z) * 0.07 + V3(0.0, 0.0, 0.01), 0.075, visor, 12, 6, 0.9, 1.4, 0.65)
     }
 
+    /** Quader mit nach außen zeigenden Flächen (Rückseiten fallen beim Zeichnen weg). */
+    fun box(m: Mesh, x0: Double, y0: Double, z0: Double, x1: Double, y1: Double, z1: Double, mat: Mat, top: Mat = mat) {
+        val c = V3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+        fun q(a: V3, b: V3, cc: V3, d: V3, mt: Mat) {
+            val nrm = (b - a).cross(cc - a)
+            if (nrm.dot(a - c) >= 0) m.quad(a, b, cc, d, mt) else m.quad(d, cc, b, a, mt)
+        }
+        val p000 = V3(x0, y0, z0); val p100 = V3(x1, y0, z0); val p110 = V3(x1, y1, z0); val p010 = V3(x0, y1, z0)
+        val p001 = V3(x0, y0, z1); val p101 = V3(x1, y0, z1); val p111 = V3(x1, y1, z1); val p011 = V3(x0, y1, z1)
+        q(p001, p101, p111, p011, top)
+        q(p000, p100, p101, p001, mat); q(p010, p110, p111, p011, mat)
+        q(p000, p010, p011, p001, mat); q(p100, p110, p111, p101, mat)
+    }
+
+    /** Pyramide/Kegel mit quadratischem Fuß (Nadelbaum, Pylone). */
+    private fun pyramid(m: Mesh, cx: Double, cy: Double, z0: Double, r: Double, h: Double, mat: Mat) {
+        val tip = V3(cx, cy, z0 + h)
+        val c = V3(cx, cy, z0 + h / 3)
+        val pts = List(6) { i -> val a = i * PI / 3; V3(cx + r * cos(a), cy + r * sin(a), z0) }
+        for (i in 0 until 6) {
+            val a = pts[i]; val b = pts[(i + 1) % 6]
+            if ((b - a).cross(tip - a).dot(a - c) >= 0) m.tri(a, b, tip, mat) else m.tri(tip, b, a, mat)
+        }
+    }
+
+    /** Kulisse am Straßenrand (1.8) als eigene Gruppen, nur im Bereich x0..x1. Rechts ist y < 0. */
+    fun roadside(m: Mesh, scene: Scene, dark: Boolean, x0: Double, x1: Double, road: (Double) -> Double) {
+        val keepKind = m.curKind; val keepPart = m.curPart
+        m.curKind = 3; m.curPart = -1
+        fun mt(light: Long, night: Long, spec: Double = 0.1) = Mat((if (dark) night else light).toInt(), spec, 10.0)
+        val post = mt(0xFF8C939B, 0xFF4A515B, 0.3); val rail = mt(0xFFC9CED4, 0xFF6B7480, 0.5)
+        val trunk = mt(0xFF6B4A2E, 0xFF2A2018); val leaf = mt(0xFF3E8A3E, 0xFF15301D); val leaf2 = mt(0xFF2F7A3A, 0xFF10241A)
+        val red = Mat(0xFFD32F2F.toInt(), 0.2, 10.0); val white = Mat(0xFFF2F2F2.toInt(), 0.2, 10.0)
+        fun z(x: Double) = road(x)
+        when (scene) {
+            Scene.COUNTRY, Scene.RAIL -> {
+                // Leitplanke rechts: Pfosten alle 4 m, Band als Stücke
+                var x = Math.floor(x0 / 4.0) * 4.0
+                while (x < x1) {
+                    m.newGroup(); box(m, x - 0.05, -3.45, z(x), x + 0.05, -3.35, z(x) + 0.75, post)
+                    m.newGroup(); box(m, x, -3.32, z(x) + 0.45, x + 4.0, -3.28, z(x) + 0.75, rail)
+                    x += 4.0
+                }
+                // Bäume beidseitig
+                var i = Math.floor(x0 / 6.0).toInt()
+                while (i * 6.0 < x1) {
+                    for (side in listOf(1.0, -1.0)) {
+                        val hs = sh(i * 17 + if (side > 0) 3 else 7)
+                        if (hs < 0.35) continue
+                        val tx = i * 6.0 + sh(i * 31) * 3.0
+                        val ty = side * (8.0 + 7.0 * sh(i * 13 + if (side > 0) 1 else 2))
+                        val h = 3.5 + 3.0 * sh(i * 19)
+                        m.newGroup()
+                        box(m, tx - 0.15, ty - 0.15, z(tx), tx + 0.15, ty + 0.15, z(tx) + h * 0.45, trunk)
+                        if (hs > 0.65) pyramid(m, tx, ty, z(tx) + h * 0.3, h * 0.32, h * 0.75, leaf2)
+                        else box(m, tx - h * 0.28, ty - h * 0.28, z(tx) + h * 0.4, tx + h * 0.28, ty + h * 0.28, z(tx) + h, leaf, leaf)
+                    }
+                    i++
+                }
+                if (scene == Scene.RAIL) {
+                    // Andreaskreuze und Schrankenpfosten alle 60 m
+                    var cx = Math.floor(x0 / 60.0) * 60.0 - 2.0
+                    while (cx < x1) {
+                        if (cx > x0) for (y in listOf(-3.0, 2.7)) {
+                            m.newGroup()
+                            box(m, cx - 0.06, y - 0.06, z(cx), cx + 0.06, y + 0.06, z(cx) + 2.4, white)
+                            box(m, cx - 0.04, y - 0.5, z(cx) + 1.95, cx + 0.04, y + 0.5, z(cx) + 2.05, red)
+                            box(m, cx - 0.04, y - 0.06, z(cx) + 1.5, cx + 0.04, y + 0.06, z(cx) + 2.5, red)
+                        }
+                        cx += 60.0
+                    }
+                }
+            }
+            Scene.TOWN, Scene.WORKS -> {
+                val wallA = mt(0xFFE3CFA9, 0xFF3A3530); val wallB = mt(0xFFD9D4C8, 0xFF34383F); val roof = mt(0xFFC0533A, 0xFF4A2620)
+                var i = Math.floor(x0 / 10.0).toInt()
+                while (i * 10.0 < x1) {
+                    for (side in listOf(1.0, -1.0)) {
+                        val hx = i * 10.0 + 1.0; val w = 8.0
+                        val h = 6.0 + 5.0 * sh(i * 7 + if (side > 0) 1 else 2)
+                        val y0 = side * 7.0; val y1 = side * 13.0
+                        m.newGroup()
+                        box(m, hx, min(y0, y1), z(hx), hx + w, max(y0, y1), z(hx) + h, if (sh(i * 5 + side.toInt()) > 0.5) wallA else wallB, roof)
+                    }
+                    i++
+                }
+                // Laternen
+                var lx = Math.floor(x0 / 25.0) * 25.0 + 7.0
+                while (lx < x1) { m.newGroup(); box(m, lx - 0.06, -5.2, z(lx), lx + 0.06, -5.08, z(lx) + 4.5, post); box(m, lx - 0.15, -5.2, z(lx) + 4.4, lx + 0.15, -4.5, z(lx) + 4.55, if (dark) Mat(0xFFFFE9B5.toInt(), 0.2, 10.0) else post); lx += 25.0 }
+                if (scene == Scene.WORKS) {
+                    val orange = Mat(0xFFF57C00.toInt(), 0.2, 10.0)
+                    var cx = Math.floor(x0 / 3.0) * 3.0
+                    while (cx < x1) { m.newGroup(); pyramid(m, cx, 2.25, z(cx), 0.16, 0.5, orange); cx += 3.0 }
+                    var bx = Math.floor(x0 / 12.0) * 12.0
+                    while (bx < x1) {
+                        m.newGroup()
+                        for (k in 0 until 5) box(m, bx - 0.05, -2.95, z(bx) + k * 0.2, bx + 0.05, -2.75, z(bx) + (k + 1) * 0.2, if (k % 2 == 0) red else white)
+                        bx += 12.0
+                    }
+                }
+            }
+            Scene.TRACK -> {
+                val tyre = Mat(0xFF1E1E1E.toInt(), 0.05, 6.0)
+                var x = Math.floor(x0 / 3.0) * 3.0
+                while (x < x1) {
+                    m.newGroup()
+                    box(m, x, -7.0, z(x), x + 3.0, -6.4, z(x) + 0.75, tyre)
+                    box(m, x, -6.42, z(x) + 0.3, x + 3.0, -6.38, z(x) + 0.5, if (Math.floorMod(Math.floor(x / 3.0).toLong(), 2L) == 0L) red else white)
+                    x += 3.0
+                }
+                val stand = mt(0xFF9AA1AA, 0xFF2B3038); val crowd = mt(0xFF3C5A8A, 0xFF1E2A40)
+                var sx = Math.floor(x0 / 30.0) * 30.0
+                while (sx < x1) {
+                    m.newGroup()
+                    box(m, sx, 10.0, z(sx), sx + 24.0, 16.0, z(sx) + 2.0, stand)
+                    box(m, sx, 12.0, z(sx) + 2.0, sx + 24.0, 16.0, z(sx) + 4.0, crowd, stand)
+                    box(m, sx + 26.0, 9.0, z(sx), sx + 26.3, 9.3, z(sx) + 12.0, post)
+                    box(m, sx + 25.6, 8.6, z(sx) + 11.6, sx + 26.7, 9.7, z(sx) + 12.3, if (dark) Mat(0xFFFFF3C4.toInt(), 0.2, 10.0) else post)
+                    sx += 30.0
+                }
+            }
+            Scene.GARAGE -> {}
+        }
+        m.curGroup = -1; m.curKind = keepKind; m.curPart = keepPart
+    }
+
     /** Gerade Fahrbahn (x = Weg, y = quer) auf einen Kreisbogen der Krümmung k legen, Tangente bei x = x0 entlang +x. */
     fun bendRoad(m: Mesh, from: Int, until: Int, x0: Double, k: Double) {
         if (abs(k) < 1e-5) return
@@ -668,6 +819,13 @@ object Bike3D {
         var nClip = 0
         val p = m.p
         val ex = cam.eye.x; val ey = cam.eye.y; val ez = cam.eye.z
+        // gemeinsame Tiefe je Gruppe (Mittel der Dreiecksmitten)
+        val gDepth = DoubleArray(m.groups); val gCnt = IntArray(m.groups)
+        for (t in 0 until n) {
+            val g = m.group[t]; if (g < 0) continue
+            val o = t * 9
+            gDepth[g] += cam.depth((p[o] + p[o + 3] + p[o + 6]) / 3, (p[o + 1] + p[o + 4] + p[o + 7]) / 3, (p[o + 2] + p[o + 5] + p[o + 8]) / 3); gCnt[g]++
+        }
         val hr = ((highlight shr 16) and 0xFF) / 255.0; val hg = ((highlight shr 8) and 0xFF) / 255.0; val hb = (highlight and 0xFF) / 255.0
         for (t in 0 until n) {
             val o = t * 9
@@ -678,7 +836,8 @@ object Bike3D {
             val nl = sqrt(nx * nx + ny * ny + nz * nz)
             if (nl < 1e-14) continue
             nx /= nl; ny /= nl; nz /= nl
-            val road = m.kind[t] != 1
+            val kd = m.kind[t]
+            val road = kd == 0 || kd == 2
             val gx = (ax + p[o + 3] + p[o + 6]) / 3; val gy = (ay + p[o + 4] + p[o + 7]) / 3; val gz = (az + p[o + 5] + p[o + 8]) / 3
             var wx = ex - gx; var wy = ey - gy; var wz = ez - gz
             val wl = sqrt(wx * wx + wy * wy + wz * wz); wx /= wl; wy /= wl; wz /= wl
@@ -694,7 +853,8 @@ object Bike3D {
                 clip[t] = true; nClip++
             }
             // Ebenen: Fahrbahn zuerst, dann ihre Markierungen, dann das Motorrad (innerhalb jeder Ebene von hinten nach vorn)
-            val depth = (d0 + d1 + d2) / 3 + when (m.kind[t]) { 0 -> 2000.0; 2 -> 1000.0; else -> 0.0 }
+            val grp = m.group[t]
+            val depth = (if (grp >= 0 && gCnt[grp] > 0) gDepth[grp] / gCnt[grp] else (d0 + d1 + d2) / 3) + when (kd) { 0 -> 2000.0; 2 -> 1000.0; else -> 0.0 }
             keys[cnt++] = (java.lang.Float.floatToRawIntBits(depth.toFloat().coerceAtLeast(0f)).toLong() shl 32) or (n - 1 - t).toLong()
             var r = mat.r; var g = mat.g; var b = mat.b
             if (selected != null && m.part[t] == selected.ordinal) { r = r * 0.45 + hr * 0.55; g = g * 0.45 + hg * 0.55; b = b * 0.45 + hb * 0.55 }
@@ -753,7 +913,7 @@ object Bike3D {
                     parts[w++] = part
                 }
             }
-            if (m.kind[t] != 1) roadCount = w
+            if (m.kind[t] == 0 || m.kind[t] == 2) roadCount = w
         }
         // Schatten: jedes undurchsichtige Motorrad-Dreieck entlang des Sonnenstrahls auf die Fahrbahn. Bewusst alle, nicht nur
         // die zur Sonne gewandten: offene Rohre (Rumpf, Feder) ließen sonst Lücken im Schatten.

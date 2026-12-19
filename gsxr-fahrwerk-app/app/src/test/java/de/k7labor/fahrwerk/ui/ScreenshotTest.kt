@@ -74,7 +74,7 @@ class ScreenshotTest {
         rule.mainClock.autoAdvance = false
         waitCompute()
         shot("1-cockpit")
-        rule.onNodeWithText("Verstanden").performClick(); pump(1)
+        rule.runOnUiThread { vm.dismissHelpTip() }; pump(1)
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(2); shot("1b-cockpit-unten")
         rule.runOnUiThread { vm.set("fLS", 10.0) }
         waitCompute(); pump(8)

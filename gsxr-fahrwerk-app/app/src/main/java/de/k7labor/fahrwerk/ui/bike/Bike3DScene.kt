@@ -80,13 +80,13 @@ fun Bike3DScene(
     /** Krümmung der gezeichneten Fahrbahn (1/m, + = Linkskurve); 0 = gerade Straße. */
     roadCurvature: Double = 0.0,
     modifier: Modifier = Modifier,
+    /** Kulisse am Straßenrand und im Hintergrund (1.8). */
+    scene: Scene = Scene.COUNTRY,
     height: Dp = 320.dp
 ) {
     val lab = LocalLabColors.current
     val scheme = MaterialTheme.colorScheme
     val dark = (0.2126f * scheme.surface.red + 0.7152f * scheme.surface.green + 0.0722f * scheme.surface.blue) < 0.4f
-    val sky = if (dark) Color(0xFF1B2430) else Color(0xFF9EC6E6)
-    val skyLow = if (dark) Color(0xFF39434E) else Color(0xFFEAF2F6)
     val measurer = rememberTextMeasurer()
     val hit = remember { Hit3D() }
     val slop = LocalViewConfiguration.current.touchSlop
@@ -100,9 +100,9 @@ fun Bike3DScene(
         highlight = scheme.tertiary.toArgb(), accent = 0xFFE53935.toInt()
     )
     // Netz nur neu bauen, wenn sich Zustand, Straße oder Darstellung ändern: Drehen, Zoomen und Antippen rechnen nur Licht und Bild neu
-    val built = remember(veh, state, road, technical, dark, roadCurvature) {
+    val built = remember(veh, state, road, technical, dark, roadCurvature, scene) {
         val f = BikeFrame(veh, state)
-        f to Bike3D.build(f, state.leanDeg, state.steerDeg, road, opts, roadCurvature)
+        f to Bike3D.build(f, state.leanDeg, state.steerDeg, road, opts, roadCurvature, scene, dark)
     }
     val desc = "3D-Ansicht${if (technical) " Technik" else ""}: Blick ${fmt(orbit.yawDeg, 0)}°, Höhe ${fmt(orbit.elevDeg, 0)}°, Schräglage ${fmt(state.leanDeg, 0)}°, Lenkwinkel ${fmt(state.steerDeg, 1)}°" +
         (selected?.let { ", gewählt: ${it.title}" } ?: "")
@@ -146,10 +146,10 @@ fun Bike3DScene(
                     }
                 }
         ) {
-            drawRect(Brush.verticalGradient(listOf(sky, skyLow), 0f, size.height * 0.6f))
             val (f, mesh) = built
             val target = V3(f.cg.x, 0.0, 0.62)
             val cam = Camera(target, orbit, size.width, size.height)
+            drawPanorama(scene, dark, orbit.yawDeg, cam.horizonY(), size)
             val groundZ = road(f.cg.x)
             val fr = Bike3D.render(mesh, cam, groundZ, selected, opts.highlight)
             hit.frame = fr

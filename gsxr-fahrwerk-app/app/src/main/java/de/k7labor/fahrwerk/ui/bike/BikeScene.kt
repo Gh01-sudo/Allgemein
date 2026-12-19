@@ -83,7 +83,9 @@ fun BikeScene(
     exaggerated: Boolean,
     modifier: Modifier = Modifier,
     height: Dp = 300.dp,
-    showHeader: Boolean = true
+    showHeader: Boolean = true,
+    /** Kulisse (1.8): Landstraße, Stadt, Rennstrecke … oder Werkstatt im Stand. */
+    scene: Scene = Scene.COUNTRY
 ) {
     val lab = LocalLabColors.current
     val scheme = MaterialTheme.colorScheme
@@ -192,7 +194,8 @@ fun BikeScene(
             val opts = SceneOptions(technical, selected, veh.st.rider, veh.st.passenger, roadK, sky, skyLow, hill)
 
             withTransform({ translate(pan.x, pan.y); scale(zoom, zoom, Offset.Zero) }) {
-                drawRoad(m, road, opts, size)
+                drawBackdrop(m, scene, dark, size, m.groundY - m.len(0.22), draw.t)
+                drawRoadScene(m, road, roadK, scene, size)
                 ghost?.let { (gv, gs) -> drawGhost(BikeFrame(gv, gs), m, Color(0xCC8A8F96)) }
                 drawBike(frame, m, colors, opts, ground)
             }

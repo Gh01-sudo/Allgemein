@@ -54,6 +54,7 @@ import de.k7labor.fahrwerk.ui.bike.BikePart
 import de.k7labor.fahrwerk.ui.bike.BikeScene
 import de.k7labor.fahrwerk.ui.bike.Bike3DScene
 import de.k7labor.fahrwerk.ui.bike.View3D
+import de.k7labor.fahrwerk.ui.bike.sceneFor
 import de.k7labor.fahrwerk.ui.bike.Knob
 import de.k7labor.fahrwerk.ui.bike.PartChips
 import de.k7labor.fahrwerk.ui.bike.PartPanel
@@ -199,7 +200,7 @@ private fun DriveRig(vm: LabViewModel) {
                     if (threeD) {
                         // Nur die Kurve biegt die Straße; der Lenkimpuls fährt geradeaus (dort pendelt das Motorrad, nicht die Straße)
                         val roadK = if (res.lateral && res.id != ScenarioId.PULSE) drawn.roadCurvature else 0.0
-                        Bike3DScene(veh, drawn, { x -> res.road(x) * k }, orbit, { orbit = it }, technical, selected, { selName = it?.name }, exaggerated = exaggerate, roadCurvature = roadK)
+                        Bike3DScene(veh, drawn, { x -> res.road(x) * k }, orbit, { orbit = it }, technical, selected, { selName = it?.name }, exaggerated = exaggerate, roadCurvature = roadK, scene = sceneFor(res.id))
                         SceneHint("Ein Finger dreht · zwei Finger = Abstand · Bauteil antippen · doppelt tippen = zurück")
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (v in View3D.entries) FilterChip(selected = orbit == v.orbit, onClick = { orbit = v.orbit }, label = { Text(v.label) })
@@ -209,7 +210,7 @@ private fun DriveRig(vm: LabViewModel) {
                         BikeScene(
                             veh, drawn, real, res.road, k, ghost, technical, selected, { selName = it?.name },
                             onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
-                            exaggerated = exaggerate
+                            exaggerated = exaggerate, scene = sceneFor(res.id)
                         )
                         SceneHint("Bauteil oder weißen Einsteller antippen · waagrecht wischen = Zeit · zwei Finger = Zoom")
                     }
