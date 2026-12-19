@@ -241,29 +241,32 @@ class Vehicle(val st: Setup, val cal: Calibration) {
     fun forkFriction(sMm: Double, sDot: Double, nPerp: Double, brakeTorque: Double): Double {
         val overlap = K7.FORK_OVERLAP + max(0.0, sMm) / 1000
         val bushing = abs(nPerp) * (1 + 2 * K7.FORK_ARM / overlap) + 2 * abs(brakeTorque) / overlap
-        return (K7.FORK_F0 + K7.FORK_MU * bushing) * tanh(sDot / K7.FRICTION_V)
+        return stribeck(K7.FORK_F0 + K7.FORK_MU * bushing, sDot)
     }
 
-    fun forkForce(sMm: Double, sDot: Double, nPerp: Double = 0.0, brakeTorque: Double = 0.0): Double {
-        var f = forkSpring(sMm) + damperF.force(sDot) + forkFriction(sMm, sDot, nPerp, brakeTorque)
+    /** Axiale Gabelkraft; oil = Dämpfungsfaktor der Öltemperatur ([oilDampingFactor]). */
+    fun forkForce(sMm: Double, sDot: Double, nPerp: Double = 0.0, brakeTorque: Double = 0.0, oil: Double = 1.0): Double {
+        var f = damperF.force(sDot) * oil + forkSpring(sMm) + forkFriction(sMm, sDot, nPerp, brakeTorque)
         if (sMm < 0) f += K7.TOPOUT_C * sDot
         return f
     }
 
-    /** Federkraft hinten, auf das Rad bezogen (N) bei innerem Radweg x (mm). */
-    fun rearSpring(xMm: Double): Double {
-        if (xMm < 0) return (st.kR * preR + K7.GAS_F) / K7.LR0 + K7.TOPOUT_K * xMm
-        var f = (st.kR * (preR + shockStroke(xMm)) + K7.GAS_F) * shockRatio(xMm)
+    /** Federkraft hinten mit Gasdruck, auf das Rad bezogen (N) bei innerem Radweg x (mm) und Öltemperatur (°C). */
+    fun rearSpring(xMm: Double, oilC: Double = K7.T_OIL_STOCK): Double {
+        if (xMm < 0) return (shockGasForce(0.0, oilC) + st.kR * preR) / K7.LR0 + K7.TOPOUT_K * xMm
+        val y = shockStroke(xMm)
+        var f = (shockGasForce(y, oilC) + (preR + y) * st.kR) * shockRatio(xMm)
         val b = K7.TRAVEL_R_MM - K7.BUMP_ZONE_MM
         if (xMm > b) f += K7.BUMP_PROG * (xMm - b) * (xMm - b)
         if (xMm > K7.TRAVEL_R_MM) f += K7.HARD_STOP * (xMm - K7.TRAVEL_R_MM)
         return f
     }
 
-    fun rearForce(xMm: Double, xDot: Double): Double {
+    /** Federbeinkraft am Rad; oil = Dämpfungsfaktor, oilC = Öltemperatur (Gasdruck). */
+    fun rearForce(xMm: Double, xDot: Double, oil: Double = 1.0, oilC: Double = K7.T_OIL_STOCK): Double {
         val r = shockRatio(xMm)
         val shaft = xDot * r
-        var f = rearSpring(xMm) + (damperR.force(shaft) + K7.SHOCK_F0 * tanh(shaft / K7.FRICTION_V)) * r
+        var f = (stribeck(K7.SHOCK_F0, shaft) + damperR.force(shaft) * oil) * r + rearSpring(xMm, oilC)
         if (xMm < 0) f += K7.TOPOUT_C * xDot
         return f
     }

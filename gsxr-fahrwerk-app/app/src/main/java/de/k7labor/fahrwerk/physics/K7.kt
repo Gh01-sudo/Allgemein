@@ -2,6 +2,9 @@ package de.k7labor.fahrwerk.physics
 
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.log10
+import kotlin.math.tanh
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
@@ -90,7 +93,18 @@ object K7 {
     const val FORK_OVERLAP = 0.16         // m Buchsenabstand ausgefedert (wächst mit dem Federweg)
     const val SHOCK_F0 = 40.0             // N Reibung Federbein an der Kolbenstange
     const val FRICTION_V = 0.01           // m/s Übergang Haften–Gleiten (geglättet)
-    const val GAS_F = 200.0               // N Gasdruckkraft Federbein (10 bar auf 16-mm-Kolbenstange)
+    const val STRIBECK_V = 0.02           // m/s Lage der Losbrech-Spitze (1,5 × Gleitreibung)
+    const val GAS_F = 200.0               // N Gasdruckkraft Federbein ausgefedert bei 40 °C (10 bar auf 16-mm-Kolbenstange)
+    const val GAS_ROD = 2.01e-4           // m² Kolbenstangenquerschnitt (16 mm)
+    const val GAS_V0 = 50e-6              // m³ Gasvolumen im Ausgleichsbehälter (Annahme)
+    const val GAS_N = 1.2                 // Polytropenexponent
+    const val GAS_T_REF = 40.0            // °C Bezugstemperatur des Gasdrucks
+
+    // ---- Dämpferöl (Annahmen) ----
+    const val T_OIL_STOCK = 40.0          // °C Bezug: SAE 5W, 16 cSt bei 40 °C
+    const val OIL_VISC_EXP = 0.25         // Dämpfungskraft ∝ Viskosität^0,25
+    const val OIL_CAP_F = 3300.0          // J/K Gabel
+    const val OIL_CAP_R = 1300.0          // J/K Federbein
 
     // ---- Anschläge ----
     const val TOPOUT_K = 300.0            // N/mm Ausfederfeder (gedämpft, Review-Punkt 4)
@@ -148,6 +162,8 @@ object K7 {
 
     /** Lenkungsdämpfer (Serie elektronisch geregelt): weich bei wenig Tempo, fester bei viel (Annahme). */
     fun steerDamping(u: Double): Double = 3.0 + 0.12 * u.coerceIn(0.0, 80.0)
+    const val STEER_BLOWOFF = 1.5         // rad/s: darüber öffnet das Überdruckventil
+    const val STEER_BLOWOFF_SLOPE = 0.3   // Reststeigung danach
     const val STEER_DAMP = 7.0
     val STEER_LOCK = 30.0 * PI / 180      // Lenkeinschlag je Seite (Annahme)
     const val LOCK_K = 3000.0             // Nm/rad Anschlagpuffer
@@ -166,8 +182,18 @@ object K7 {
 
     // ---- Luft ----
     const val CDA = 0.35                  // m² (Annahme, halb geduckt)
+    const val CDA_TUCK = 0.30             // m² geduckt
+    const val CDA_UP = 0.43               // m² aufrecht
+    const val CP_H_TUCK = 0.78            // m Druckpunkthöhe geduckt
+    const val CP_H_UP = 0.95              // m aufrecht
+    const val CLA_F = 0.01                // m² Auftrieb vorn
+    const val CLA_R = 0.02                // m² Auftrieb hinten
     const val RHO = 1.2
     val AERO_CP = doubleArrayOf(0.70, 0.85)
+
+    // ---- Gabelbiegung längs ----
+    const val FORK_BEND_K = 350000.0      // N/m an der Achse
+    const val FORK_BEND_TAU = 0.006       // s Antwortzeit
 
     // ---- abgeleitet ----
     val rake = RAKE_DEG * DEG
@@ -203,7 +229,9 @@ object K7 {
     val assumptions = listOf(
         Assumption("Masse vollgetankt", "212 kg, 51 % vorn", "MOTORRAD-Messung; Verteilung geschätzt"),
         Assumption("Ungefederte Massen", "17 kg vorn · 15 kg Hinterrad + 9 kg Schwinge", "Rad, Reifen, Bremse, Gleitrohre bzw. Schwinge"),
-        Assumption("Fahrer", "Schwerpunkt bei 40 % Radstand vor der Hinterachse, 0,92 m hoch", "Sportliche Sitzposition, Fahrer starr mit der Maschine verbunden"),
+        Assumption("Fahrer", "Schwerpunkt bei 40 % Radstand vor der Hinterachse, 0,92 m hoch; geduckt 7,5 cm tiefer und 4 cm weiter vorn, beim Bremsen 4 cm vor", "Im ebenen Modell fest mit der Maschine verbunden, aber mit wechselnder Haltung (folgt in 0,3 s)"),
+        Assumption("Fahrer seitlich", "Oberkörper 62 % der Fahrermasse, gelenkig an der Hüfte: 380 Nm/rad und 34 Nms/rad bei 80 kg (mit dem Gewicht skaliert)", "Sharp, Evangelou, Limebeer 2004 (Modell einer GSX-R 1000); Beine und Becken bewegen sich mit dem Rahmen"),
+        Assumption("Hanging-off", "Gesäß bis 13 cm nach innen, Oberkörper bis 12° zusätzlich; Fahrer rutscht 0,6 s vor dem Einlenken", "Stärke je Situation einstellbar (0–100 %); verschiebt den Gesamtschwerpunkt, das Motorrad braucht weniger Schräglage"),
         Assumption("Nickträgheit", "Trägheitsradius 0,40 m (Maschine), 0,25 m (Fahrer)", "Typische Werte für Supersportler"),
         Assumption("Bezugslage", "Gabel 23 mm, Heck 12 mm eingefedert ohne Fahrer", "In dieser Lage gilt die Werksgeometrie 23,75° / 98 mm / 1415 mm"),
         Assumption("Hebelübersetzung hinten", "2,25 : 1 ausgefedert bis 1,88 : 1 eingefedert", "Progressive Umlenkung, typisch für diese Klasse"),
@@ -215,7 +243,10 @@ object K7 {
         Assumption("Kavitation Federbein", "Druckstufe weich begrenzt ab ≈ 2,6 kN, Grenze ≈ 3,7 kN an der Kolbenstange", "10 bar Gasdruck; darüber reißt die Ölsäule ab und die Dämpfung fällt weg"),
         Assumption("Reibung Gabel", "30 N Dichtungen + 4 % der Buchsenlast; Buchsen tragen Querkraft und Bremsmoment (Hebel 0,10 m, Buchsenabstand 0,16 m + Federweg)", "Darum klemmt die Gabel beim Bremsen stärker. Im Stand (Durchhang) wirkt keine Reibung: Messung von oben und unten mitteln"),
         Assumption("Reibung Federbein", "40 N an der Kolbenstange, Übergang Haften–Gleiten bei 1 cm/s", "Lager der Umlenkung sind nicht enthalten"),
-        Assumption("Gasdruck Federbein", "200 N Ausschubkraft (10 bar, 16-mm-Kolbenstange)", "Wird bei der Durchhang-Kalibrierung mit erfasst"),
+        Assumption("Gasdruck Federbein", "200 N Ausschubkraft ausgefedert bei 40 °C (10 bar, 16-mm-Kolbenstange); 50 cm³ Gas, polytrop 1,2: steigt beim Einfedern und mit der Öltemperatur", "Wird bei der Durchhang-Kalibrierung mit erfasst"),
+        Assumption("Losbrechreibung", "Gabel und Federbein: Losbrech-Spitze 1,5 × Gleitreibung bei 2 cm/s (Stribeck-Kurve)", "Geglättet, ohne echten Haft-Sprung; zeigt das „Kleben“ bei kleinen, langsamen Bewegungen"),
+        Assumption("Dämpferöl", "SAE 5W (16 cSt bei 40 °C, 6,2 cSt bei 100 °C, Walther-Gleichung); Dämpfungskraft ∝ Viskosität^0,25, Bezug 40 °C", "Erwärmung durch die Dämpferleistung (Gabel 3,3 kJ/K, Federbein 1,3 kJ/K), Kühlung durch Fahrtwind. 0 °C ≈ +28 %, 80 °C ≈ −16 % Dämpfung"),
+        Assumption("Luftdruck und Haftung", "Haftung −6 % bei 0,4 bar Warmdruck neben dem Bezug (quadratisch, höchstens −15 %); Schräglaufsteifigkeit ∝ Warmdruck^0,3", "Bezug: Suzuki-Kaltdruck bei 60 °C Reifentemperatur"),
         Assumption("Reifentemperatur", "Haftung bestes Fenster bei 75 °C, 50 K daneben −20 %; Bezug 60 °C", "Erwärmung durch Schlupf und Walkarbeit, Kühlung durch Fahrtwind (2 + 0,35 · v W/K, 2,7 kJ/K)"),
         Assumption("Warmdruck", "Kaltdruck bei 20 °C, 70 % der Luft nimmt die Reifentemperatur an", "Steifigkeit folgt dem Warmdruck; 2,50 bar kalt ≈ 2,84 bar bei 60 °C"),
         Assumption("Dämpfungsmaß Serie", "Zug vorn ζ 0,55 · Druck vorn ζ 0,28 · Zug hinten ζ 0,60 · Druck hinten ζ 0,30", "Übliche Werte für Straßen-Supersportler"),
@@ -226,14 +257,17 @@ object K7 {
         Assumption("Antrieb", "Primär 1,553 · Ritzel 17 / Kettenrad 43 · 530er Kette · 92 % Wirkungsgrad", "Getriebestufen aus Datenblatt, Primär und Kettenräder nicht doppelt geprüft"),
         Assumption("Motor", "Volllastkurve mit 117 Nm bei 10.000 /min, Begrenzer 13.500 /min", "Vereinfachte Kurve, keine Elektronik"),
         Assumption("Ritzelposition", "75 mm vor und 5 mm über dem Schwingendrehpunkt", "Bestimmt den Kettenzug-Effekt (Anti-Squat)"),
-        Assumption("Luftwiderstand", "cw·A 0,35 m², Druckpunkt 0,85 m hoch", "Halb geduckt; Auftrieb vernachlässigt"),
-        Assumption("Fahrer-Regler", "Bremse 85 % vorn / 15 % hinten, kein ABS, keine Traktionskontrolle", "Die K7 hat weder ABS noch Traktionskontrolle"),
-        Assumption("Kurvenmodell", "Räumliches Modell mit Rahmen, Lenkung und zwei Rädern; Rahmen und Gabel unendlich steif, Fahrer starr", "Federung und Nicken kommen aus dem ebenen Modell. Ohne Rahmen- und Gabelnachgiebigkeit wird Lenkerschlagen bei hohem Tempo eher zu ungünstig berechnet"),
+        Assumption("Luftwiderstand", "cw·A 0,30 m² geduckt bis 0,43 m² aufrecht, Druckpunkt 0,78–0,95 m hoch; Auftrieb cA·A 0,01 m² vorn, 0,02 m² hinten", "Fahrer duckt sich ab etwa 90–150 km/h, richtet sich beim Bremsen auf und bleibt in schnellen Kurven halb geduckt. Der Luftwiderstand entlastet bei hohem Tempo das Vorderrad deutlich"),
+        Assumption("Motorbremse", "Schleppmoment bis 28 Nm an der Kurbelwelle, Anti-Hopping-Kupplung begrenzt auf 55 %; Gasannahme 0,05 s", "Wirkt über den unteren Kettenstrang (zieht das Heck anders als beim Gasgeben)"),
+        Assumption("Gabelbiegung längs", "350 N/mm an der Achse, Antwortzeit 6 ms", "Gabel biegt sich beim Bremsen nach hinten; verkürzt kurz den Radstand und Nachlauf"),
+        Assumption("Rahmenverwindung", "Drehsteifigkeit 100 kNm/rad, 100 Nms/rad, Achse senkrecht zur Lenkachse in 0,75 m Höhe", "Sharp, Evangelou, Limebeer 2004; enthält Gabel und Lenkkopf. Nachgiebigkeit der Schwinge ist nicht getrennt enthalten"),
+        Assumption("Fahrer-Regler", "Bremse 85 % vorn / 15 % hinten (einstellbar), kein ABS, keine Traktionskontrolle; in Schräglage höchstens 92 % der Haftung für Bremse und Gas", "Die K7 hat weder ABS noch Traktionskontrolle. Der Fahrer lässt bei Stoppie die Bremse etwas los, nimmt bei steigendem oder leichtem Vorderrad Gas weg (schnell zurück, langsam wieder auf) und richtet bei rutschendem Reifen auf"),
+        Assumption("Kurvenmodell", "Räumliches Modell mit Rahmen, Lenkung, zwei Rädern, Rahmenverwindung und beweglichem Oberkörper des Fahrers", "Federung und Nicken kommen aus dem ebenen Modell, Radlasten und Längskräfte werden in beide Richtungen ausgetauscht (Reibungsellipse)"),
         Assumption("Lenkung", "Obere Lenkungsteile 9 kg, 0,45 m über der Achse; Trägheit um die Lenkachse 0,12 kg m²; Vorderrad 10 kg", "Gabelbrücken, Standrohre, Lenker; Lenkanschlag ±30° als gedämpfter Puffer"),
-        Assumption("Fahrer in der Kurve", "Ziel-Schräglage 82 % des Haftwinkels (in engen Kehren bei 30 km/h 75 %), höchstens 40°; Antriebsbedarf gegen Luftwiderstand geht von der Seitenhaftung ab; Einlenken in 1,5 s (2,1 s bei 250 km/h)", "Geregelter Fahrer (LQR mit Integralanteil), Lenkmoment höchstens ±100 Nm; Lenken nur über den Lenker, kein Hanging-off"),
+        Assumption("Fahrer in der Kurve", "Ziel-Schräglage 82 % des Haftwinkels (einstellbar; in engen Kehren bei 30 km/h 75 %), höchstens 40°; begrenzt durch das bei hohem Tempo leichte Vorderrad; Einlenken in 1,5 s (2,1 s bei 250 km/h)", "Geregelter Fahrer (LQR mit Integralanteil, je 20 km/h ein eigener), Lenkmoment höchstens ±100 Nm. Vorlagen nutzen höchstens 92 % der möglichen Schräglage, die eigene Strecke hat keine Grenze"),
         Assumption("Trägheit Rollen / Gieren", "Trägheitsradius 0,30 m / 0,42 m, Ixz = m · 0,1²", "Maschine mit Fahrer zusammen"),
         Assumption("Reifen seitlich", "Schräglaufsteifigkeit ≈ 13 (vorn) / 14,5 (hinten) × Radlast je rad, Sturzseitenkraft ≈ 0,9 × Radlast je rad, Haftgrenze μ, Reibungsellipse mit der Längskraft", "Magic Formula für Motorradreifen; Kronenradius 60 / 85 mm; Einlauflänge 0,12 / 0,16 m; Reifennachlauf 25 mm"),
-        Assumption("Lenkungsdämpfer", "3 Nms/rad + 0,12 Nms/rad je m/s (≈ 11 Nms/rad bei 250 km/h)", "Serie elektronisch geregelt, Kennlinie geschätzt"),
+        Assumption("Lenkungsdämpfer", "3 Nms/rad + 0,12 Nms/rad je m/s (≈ 11 Nms/rad bei 250 km/h); über 1,5 rad/s öffnet ein Überdruckventil (danach 30 % Steigung)", "Serie elektronisch geregelt, Kennlinie geschätzt"),
     )
 }
 
@@ -270,3 +304,38 @@ fun tyreGrip(tempC: Double): Double {
     fun raw(t: Double) = (1 - 0.2 * ((t - K7.T_OPT) / K7.T_WIDTH).let { it * it }).coerceAtLeast(0.6)
     return raw(tempC) / raw(K7.T_STOCK)
 }
+
+/** Haftungsfaktor des Luftdrucks: −6 % bei 0,4 bar Warmdruck neben dem Bezug (quadratisch), höchstens −15 %. */
+fun pressureGrip(front: Boolean, coldBar: Double, tempC: Double): Double {
+    val ref = if (front) 2.5 else 2.9
+    val d = (hotPressure(coldBar, tempC) - hotPressure(ref, K7.T_STOCK)) / 0.4
+    return (1 - 0.06 * d * d).coerceAtLeast(0.85)
+}
+
+/** Schräglaufsteifigkeit relativ zum Bezug, ∝ Warmdruck^0,3. */
+fun corneringStiffnessFactor(front: Boolean, coldBar: Double, tempC: Double): Double =
+    (hotPressure(coldBar, tempC) / hotPressure(if (front) 2.5 else 2.9, K7.T_STOCK)).pow(0.3)
+
+/**
+ * Reibkraft mit Losbrech-Spitze (Stribeck-Kurve, geglättet): Gleitreibung f0 · tanh(v / 1 cm/s),
+ * dazu eine Spitze von 0,5 · f0 bei 2 cm/s. Rückgabe gegen die Bewegung (Vorzeichen von v).
+ */
+fun stribeck(f0: Double, v: Double): Double {
+    val z = v / K7.STRIBECK_V
+    return f0 * (tanh(v / K7.FRICTION_V) + 0.5 * z * exp(0.5 * (1 - z * z)))
+}
+
+/** Gasdruckkraft des Federbeins (N) bei Kolbenstangen-Einfederung y (mm) und Öltemperatur (°C), polytrop. */
+fun shockGasForce(strokeMm: Double, oilC: Double): Double {
+    val p0 = K7.GAS_F / K7.GAS_ROD + 101325.0
+    val v = max(K7.GAS_V0 - K7.GAS_ROD * max(strokeMm, 0.0) * 1e-3, 1.5e-5)
+    val p = (oilC + 273.15) * (K7.GAS_V0 / v).pow(K7.GAS_N) * p0 / (K7.GAS_T_REF + 273.15)
+    return (p - 101325.0) * K7.GAS_ROD
+}
+
+/** Kinematische Viskosität des Dämpferöls (cSt) nach Walther, SAE 5W: 16 cSt bei 40 °C, 6,2 cSt bei 100 °C. */
+fun oilViscosity(tempC: Double): Double =
+    10.0.pow(10.0.pow(5.452 - 2.1495 * log10(tempC.coerceIn(-30.0, 150.0) + 273.15))) - 0.7
+
+/** Faktor der Dämpfungskraft aus der Öltemperatur, 1 bei 40 °C. */
+fun oilDampingFactor(tempC: Double): Double = (oilViscosity(tempC) / oilViscosity(K7.T_OIL_STOCK)).pow(K7.OIL_VISC_EXP)

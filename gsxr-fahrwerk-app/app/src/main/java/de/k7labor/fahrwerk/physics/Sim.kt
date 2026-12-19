@@ -6,6 +6,8 @@ import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tanh
@@ -17,12 +19,16 @@ fun interface Road {
 
 val FLAT_ROAD = Road { _, _, _ -> 0.0 }
 
-/** Längskraft-Beiwert nach Magic Formula (Pacejka), mit leichter Lastabhängigkeit des Reibwerts. */
-fun tyreLongForce(kappa: Double, fz: Double, mu: Double): Double {
+/**
+ * Längskraft nach Magic Formula (Pacejka), mit leichter Lastabhängigkeit des Reibwerts.
+ * latUse = Anteil der Haftung, den die Seitenkraft schon braucht (Reibungsellipse); mindestens 15 % bleiben längs.
+ */
+fun tyreLongForce(kappa: Double, fz: Double, mu: Double, latUse: Double = 0.0): Double {
     if (fz <= 0) return 0.0
+    val u = latUse.coerceIn(0.0, 1.0)
     val muEff = mu * (1 - K7.MU_LOAD_SENS * (fz / K7.FZ_NOM - 1)).coerceIn(0.85, 1.1)
     val bk = K7.PAC_B * kappa
-    return fz * muEff * sin(K7.PAC_C * atan(bk - K7.PAC_E * (bk - atan(bk))))
+    return sin(K7.PAC_C * atan(bk - K7.PAC_E * (bk - atan(bk)))) * fz * sqrt(max(1 - u * u, 0.0225)) * muEff
 }
 
 /**
@@ -49,9 +55,22 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
     // Eingänge
     var brakeF = 0.0
     var brakeR = 0.0
+    /** Antriebsmoment am Hinterrad (Nm); negativ = Motorbremse über den unteren Kettenstrang. */
     var drive = 0.0
     var gEff = G
     var gear = 2
+    /** Luftwiderstand cw·A (m²) und Druckpunkthöhe (m) je nach Haltung des Fahrers. */
+    var cdA = K7.CDA
+    var cpH = K7.AERO_CP[1]
+    /** Verschiebung des Fahrerschwerpunkts (m) gegenüber der Grundhaltung, x nach vorn, z nach oben. */
+    var riderDx = 0.0
+    var riderDz = 0.0
+    /** Haftungsanteil der Seitenkraft vorn/hinten aus dem Kurvenmodell (Reibungsellipse). */
+    var latUseF = 0.0
+    var latUseR = 0.0
+    /** Zusätzliche Heizleistung der Reifen aus dem Schräglauf (W). */
+    var latHeatF = 0.0
+    var latHeatR = 0.0
 
     // Ausgänge
     var fzF = 0.0
@@ -76,8 +95,29 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
     /** Laufflächentemperatur (°C) vorn/hinten; startet beim eingestellten Wert. */
     var tempF = veh.st.tT
     var tempR = veh.st.tT
-    var gripF = tyreGrip(tempF)
-    var gripR = tyreGrip(tempR)
+    var gripF = grip(tempF, true)
+    var gripR = grip(tempR, false)
+    /** Schräglaufsteifigkeit relativ zum Bezug (Warmdruck^0,3), für das Kurvenmodell. */
+    var cornF = corneringStiffnessFactor(true, veh.st.pF, tempF)
+    var cornR = corneringStiffnessFactor(false, veh.st.pR, tempR)
+    /** Öltemperatur (°C) Gabel/Federbein und daraus der Dämpfungsfaktor. */
+    var oilF = veh.st.tOil
+    var oilR = veh.st.tOil
+    var oilFacF = oilDampingFactor(oilF)
+    var oilFacR = oilDampingFactor(oilR)
+    /** Dämpferleistung (W), heizt das Öl. */
+    var powF = 0.0
+    var powR = 0.0
+    /** Gabelbiegung längs (m an der Achse, + = nach hinten). */
+    var bend = 0.0
+    private var nPerp0 = Double.NaN
+    /** Auftrieb vorn/hinten (N). */
+    var liftF = 0.0
+    var liftR = 0.0
+
+    /** Haftungsfaktor aus Reifentemperatur und Luftdruck. */
+    fun grip(tempC: Double, front: Boolean): Double =
+        tyreGrip(tempC) * pressureGrip(front, if (front) veh.st.pF else veh.st.pR, tempC)
 
     private var dPrevF = Double.NaN
     private var dPrevR = Double.NaN
@@ -115,16 +155,19 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         val thd = qd[2]; val sd = qd[3]; val phd = qd[4]
         val g = gEff
 
-        // --- gefederte Masse ---
-        val wcx = c * v.cgX - s * v.cgZ
-        val wcz = s * v.cgX + c * v.cgZ
+        // --- gefederte Masse (der Fahrer verschiebt den Schwerpunkt mit seiner Haltung) ---
+        val share = v.st.rider / v.mS
+        val cx = v.cgX + riderDx * share
+        val cz = v.cgZ + riderDz * share
+        val wcx = c * cx - s * cz
+        val wcz = s * cx + c * cz
         clearJ(); jx[0] = 1.0; jz[1] = 1.0; jx[2] = -wcz; jz[2] = wcx
         addMass(v.mS, -thd * thd * wcx, -thd * thd * wcz, g)
         m[2][2] += v.iS
 
-        // --- Vorderrad (gleitet entlang der Gabelachse) ---
-        val bfx = v.afX + v.u0x * (q[3] - sRef)
-        val bfz = v.afZ + v.u0z * (q[3] - sRef)
+        // --- Vorderrad (gleitet entlang der Gabelachse, Gabel biegt sich längs um bend) ---
+        val bfx = v.afX + v.u0x * (q[3] - sRef) + v.u0z * bend
+        val bfz = v.afZ + v.u0z * (q[3] - sRef) - v.u0x * bend
         val wfx = c * bfx - s * bfz
         val wfz = s * bfx + c * bfz
         val rux = c * v.u0x - s * v.u0z
@@ -142,13 +185,18 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         sMm = q[3] * 1000
         if (static) {
             forkFric = 0.0
-            forkF = v.forkForce(sMm, 0.0)
+            forkF = v.forkForce(sMm, 0.0, oil = oilDampingFactor(v.st.tOil))
         } else {
             // Querkraft auf die Achse aus den Reifenkräften des letzten Schritts (explizit, 0,2 ms Versatz)
             val nPerp = fxF * ruz - fzF * rux
+            if (nPerp0.isNaN()) nPerp0 = nPerp
+            // Gabelbiegung: folgt der Änderung der Querkraft mit Antwortzeit 6 ms
+            val target = (nPerp - nPerp0) / K7.FORK_BEND_K
+            bend += (target - bend) * min(dt / K7.FORK_BEND_TAU, 1.0)
             val tb = brakeF * tanh(omF * reF / 0.3)
             forkFric = v.forkFriction(sMm, sd, nPerp, tb)
-            forkF = v.forkForce(sMm, sd, nPerp, tb)
+            forkF = v.forkForce(sMm, sd, nPerp, tb, oilFacF)
+            powF = v.damperF.force(sd) * oilFacF * sd
         }
         rhs[3] -= forkF
 
@@ -169,7 +217,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             val ref = max(abs(vx), 1.0)
             val kappa = ((omF * reF - vx) / ref).coerceIn(-1.0, 3.0)
             kapF += dt * (ref / K7.RELAX_LEN) * (kappa - kapF)
-            fxF = tyreLongForce(kapF, fzF, mu * gripF)
+            fxF = tyreLongForce(kapF, fzF, mu * gripF, latUseF)
         }
         addForce(fxF, fzF)
 
@@ -200,28 +248,28 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             val ref = max(abs(vx), 1.0)
             val kappa = ((omR * reR - vx) / ref).coerceIn(-1.0, 3.0)
             kapR += dt * (ref / K7.RELAX_LEN) * (kappa - kapR)
-            fxR = tyreLongForce(kapR, fzR, mu * gripR)
+            fxR = tyreLongForce(kapR, fzR, mu * gripR, latUseR)
         }
         addForce(fxR, fzR)
 
-        // Kettenzug: Kraft am Hinterrad entlang des oberen Kettentrums
+        // Kettenzug: Kraft am Hinterrad entlang des oberen (Antrieb) bzw. unteren Kettentrums (Motorbremse)
         chainF = 0.0
         var cdx = 0.0; var cdz = 0.0; var t2x = 0.0; var t2z = 0.0
-        if (drive > 0 && !static) {
+        if (drive != 0.0 && !static) {
             val csx = q[0] + c * v.csX - s * v.csZ
             val csz = q[1] + s * v.csX + c * v.csZ
             val dx = csx - prX; val dz = csz - prZ
             val l = hypot(dx, dz)
             val ux = dx / l; val uz = dz / l
             val nd = ((v.rSprF - v.rSprR) / l).coerceIn(-0.99, 0.99)
-            val pr = sqrt(1 - nd * nd)
+            val pr = sqrt(1 - nd * nd) * (if (drive > 0) 1.0 else -1.0)
             val nx = nd * ux - pr * uz
             val nz = nd * uz + pr * ux
             val t1x = prX + v.rSprR * nx; val t1z = prZ + v.rSprR * nz
             t2x = csx + v.rSprF * nx; t2z = csz + v.rSprF * nz
             val tl = hypot(t2x - t1x, t2z - t1z)
             cdx = (t2x - t1x) / tl; cdz = (t2z - t1z) / tl
-            chainF = drive / v.rSprR
+            chainF = abs(drive) / v.rSprR
             addForce(chainF * cdx, chainF * cdz)
         }
 
@@ -230,7 +278,8 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         xRint = v.rearInternal(phi)
         val xDot = if (static) 0.0 else -ls * cos(phi) * phd
         shaftV = xDot * shockRatio(xRint)
-        rearF = v.rearForce(xRint, xDot)
+        rearF = v.rearForce(xRint, xDot, oilFacR, oilR)
+        if (!static) powR = v.damperR.force(shaftV) * oilFacR * shaftV
         rhs[4] += rearF * ls * cos(phi)
 
         // Schwinge (Schwerpunkt Mitte)
@@ -251,12 +300,22 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
                 clearJ(); jx[0] = 1.0; jz[1] = 1.0; jx[2] = -wz; jz[2] = wx
                 addForce(-chainF * cdx, -chainF * cdz)
             }
-            // Luftwiderstand am Druckpunkt
+            // Luftwiderstand am Druckpunkt (Höhe je nach Haltung)
             val vx = qd[0]
-            val fa = -0.5 * K7.RHO * K7.CDA * vx * abs(vx)
-            val ax = c * v.aeroX - s * v.aeroZ; val az = s * v.aeroX + c * v.aeroZ
+            val qDyn = 0.5 * K7.RHO * vx * vx
+            val fa = -sign(vx) * qDyn * cdA
+            val aeroZ = cpH - v.pivotZ
+            val ax = c * v.aeroX - s * aeroZ; val az = s * v.aeroX + c * aeroZ
             clearJ(); jx[0] = 1.0; jz[1] = 1.0; jx[2] = -az; jz[2] = ax
             addForce(fa, 0.0)
+            // Auftrieb an Vorder- und Hinterachse (körperfest)
+            liftF = K7.CLA_F * qDyn
+            liftR = K7.CLA_R * qDyn
+            for (w in 0..1) {
+                val px = if (w == 0) v.afX else -v.pivotX
+                clearJ(); jx[0] = 1.0; jz[1] = 1.0; jx[2] = -s * px; jz[2] = c * px
+                addForce(0.0, if (w == 0) liftF else liftR)
+            }
         }
     }
 
@@ -275,15 +334,22 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             omR += dt * (drive - tbR - reR * fxR - rollR) / iR
             if (omF < 0) omF = 0.0
             if (omR < 0) omR = 0.0
-            // Reifentemperatur: Schlupfleistung + Walkarbeit heizen, Fahrtwind kühlt
+            // Reifentemperatur: Schlupfleistung (längs und seitlich) + Walkarbeit heizen, Fahrtwind kühlt
             val v = abs(qd[0])
             val h = 2.0 + 0.35 * v
-            val pF = abs(fxF * (omF * reF - vfX)) + K7.ROLL_HEAT * K7.ROLL_RES * fzF * v
-            val pR = abs(fxR * (omR * reR - vrX)) + K7.ROLL_HEAT * K7.ROLL_RES * fzR * v
+            val pF = K7.ROLL_HEAT * K7.ROLL_RES * fzF * v + abs((omF * reF - vfX) * fxF) + latHeatF
+            val pR = K7.ROLL_HEAT * K7.ROLL_RES * fzR * v + abs((omR * reR - vrX) * fxR) + latHeatR
             tempF += dt * (pF - h * (tempF - K7.T_AMBIENT)) / K7.T_HEAT_CAP
             tempR += dt * (pR - h * (tempR - K7.T_AMBIENT)) / K7.T_HEAT_CAP
-            gripF = tyreGrip(tempF)
-            gripR = tyreGrip(tempR)
+            gripF = grip(tempF, true)
+            gripR = grip(tempR, false)
+            cornF = corneringStiffnessFactor(true, veh.st.pF, tempF)
+            cornR = corneringStiffnessFactor(false, veh.st.pR, tempR)
+            // Dämpferöl: Dämpferleistung heizt, Fahrtwind kühlt
+            oilF += dt * (max(powF, 0.0) - (oilF - K7.T_AMBIENT) * (1.5 + 0.12 * v)) / K7.OIL_CAP_F
+            oilR += dt * (max(powR, 0.0) - (oilR - K7.T_AMBIENT) * (1.0 + 0.05 * v)) / K7.OIL_CAP_R
+            oilFacF = oilDampingFactor(oilF)
+            oilFacR = oilDampingFactor(oilR)
         }
         for (i in 0 until 5) {
             qd[i] += qdd[i] * dt
