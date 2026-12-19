@@ -160,6 +160,19 @@ object K7 {
     const val RELAX_LAT_R = 0.16
     const val LAT_SPEED_K = 5.0           // 1/s Abgleich des Tempos mit dem ebenen Modell
 
+    // ---- Rahmen und Fahrer seitlich (Sharp, Evangelou, Limebeer 2004, GSX-R 1000) ----
+    const val TWIST_K = 100000.0          // Nm/rad Drehsteifigkeit Rahmenverwindung (mit Gabel und Lenkkopf)
+    const val TWIST_C = 100.0             // Nms/rad
+    const val TWIST_H = 0.749             // m: Achse schneidet die Lenkachse in dieser Höhe über der Straße
+    const val TORSO_SHARE = 0.62          // Oberkörper-Anteil der Fahrermasse
+    val HIP_PT = doubleArrayOf(0.49, 0.86)    // Hüftgelenk (x ab Hinterachse, Höhe) in Bezugslage
+    val TORSO_PT = doubleArrayOf(0.60, 1.03)  // Oberkörper-Schwerpunkt
+    const val TORSO_GYR = 0.17            // m Trägheitsradius Oberkörper
+    const val TORSO_K = 380.0             // Nm/rad Hüfte bei 80 kg (skaliert mit dem Gewicht)
+    const val TORSO_C = 34.0              // Nms/rad
+    const val HANG_HIP = 0.13             // m Gesäß nach innen bei vollem Hanging-off
+    val HANG_TORSO = 12.0 * PI / 180      // zusätzliche Neigung des Oberkörpers
+
     /** Lenkungsdämpfer (Serie elektronisch geregelt): weich bei wenig Tempo, fester bei viel (Annahme). */
     fun steerDamping(u: Double): Double = 3.0 + 0.12 * u.coerceIn(0.0, 80.0)
     const val STEER_BLOWOFF = 1.5         // rad/s: darüber öffnet das Überdruckventil
