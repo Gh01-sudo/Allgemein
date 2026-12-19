@@ -9,9 +9,12 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.K7">
+        <!-- Drehen (auch das erzwungene Quer im Prüfstand-Vollbild, 1.11) baut die Activity nicht neu:
+             Compose passt die Oberfläche an, Zeitleiste, Wiedergabe und „Vorher“ bleiben erhalten -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

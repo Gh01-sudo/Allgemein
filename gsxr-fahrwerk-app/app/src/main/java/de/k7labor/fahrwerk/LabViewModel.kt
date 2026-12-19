@@ -98,6 +98,8 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
     fun setCalm(v: Boolean) { _calm.value = v; store.saveCalm(v) }
 
     val tab = MutableStateFlow(Tab.COCKPIT)
+    /** Prüfstand im Vollbild (1.11): App-Leisten und Register ausgeblendet. */
+    val fullSim = MutableStateFlow(false)
     val moreTab = MutableStateFlow(MoreTab.LIBRARY)
     val scenario = MutableStateFlow(ScenarioId.BUMP)
 

@@ -47,6 +47,10 @@ object K7 {
     const val K_GYR_BIKE = 0.40           // Trägheitsradius Nicken, gefederte Maschine (Annahme)
     const val RIDER_X_SHARE = 0.40        // Fahrerschwerpunkt: 40 % des Radstands vor der Hinterachse (Annahme)
     const val RIDER_H = 0.92
+    /** Fahrer federt auf Sitz und Rasten (1.11): Anteil der Fahrermasse, der mitschwingt, Eigenfrequenz und Dämpfungsmaß. */
+    const val RIDER_BOB_SHARE = 0.70
+    const val RIDER_BOB_HZ = 5.0
+    const val RIDER_BOB_ZETA = 0.40
     const val K_GYR_RIDER = 0.25
     const val PASS_X_SHARE = 0.05
     const val PASS_H = 1.05
@@ -242,8 +246,9 @@ object K7 {
     val assumptions = listOf(
         Assumption("Masse vollgetankt", "212 kg, 51 % vorn", "MOTORRAD-Messung; Verteilung geschätzt"),
         Assumption("Ungefederte Massen", "17 kg vorn · 15 kg Hinterrad + 9 kg Schwinge", "Rad, Reifen, Bremse, Gleitrohre bzw. Schwinge"),
-        Assumption("Fahrer", "Schwerpunkt bei 40 % Radstand vor der Hinterachse, 0,92 m hoch; geduckt 7,5 cm tiefer und 4 cm weiter vorn, beim Bremsen 4 cm vor", "Im ebenen Modell fest mit der Maschine verbunden, aber mit wechselnder Haltung (folgt in 0,3 s)"),
+        Assumption("Fahrer", "Schwerpunkt bei 40 % Radstand vor der Hinterachse, 0,92 m hoch; geduckt 7,5 cm tiefer und 4 cm weiter vorn, beim Bremsen 4 cm vor", "Im ebenen Modell mit der Maschine verbunden (federt senkrecht, siehe „Fahrer federt“), mit wechselnder Haltung (folgt in 0,3 s)"),
         Assumption("Fahrer seitlich", "Oberkörper 62 % der Fahrermasse, gelenkig an der Hüfte: 380 Nm/rad und 34 Nms/rad bei 80 kg (mit dem Gewicht skaliert)", "Sharp, Evangelou, Limebeer 2004 (Modell einer GSX-R 1000); Beine und Becken bewegen sich mit dem Rahmen"),
+        Assumption("Fahrer federt (1.11)", "70 % der Fahrermasse schwingen senkrecht gegen Sitz und Rasten, Eigenfrequenz 5 Hz, Dämpfungsmaß 0,4", "Sitzender Mensch hat seine senkrechte Resonanz bei 4–6 Hz (ISO 2631-1, Griffin 1990); im Durchhang wirkt er wie bisher als feste Last, in den Fahrsituationen und auf dem Rüttelprüfstand federt er mit"),
         Assumption("Hanging-off", "Gesäß bis 13 cm nach innen, Oberkörper bis 12° zusätzlich; Fahrer rutscht 0,6 s vor dem Einlenken", "Stärke je Situation einstellbar (0–100 %); verschiebt den Gesamtschwerpunkt, das Motorrad braucht weniger Schräglage"),
         Assumption("Nickträgheit", "Trägheitsradius 0,40 m (Maschine), 0,25 m (Fahrer)", "Typische Werte für Supersportler"),
         Assumption("Bezugslage", "Gabel 23 mm, Heck 12 mm eingefedert ohne Fahrer", "In dieser Lage gilt die Werksgeometrie 23,75° / 98 mm / 1415 mm"),

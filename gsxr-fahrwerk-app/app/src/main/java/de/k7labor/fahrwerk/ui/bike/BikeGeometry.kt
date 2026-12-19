@@ -34,7 +34,9 @@ data class SceneState(
     /** Lenkwinkel ° (+ = links), aus dem räumlichen Kurvenmodell; sonst 0. */
     val steerDeg: Double = 0.0,
     /** Giergeschwindigkeit °/s (+ = nach links drehen), aus dem räumlichen Kurvenmodell; sonst 0. */
-    val yawRateDeg: Double = 0.0
+    val yawRateDeg: Double = 0.0,
+    /** Fahrer federt gegenüber dem Sitz (m, + = nach oben, 1.11). */
+    val riderBob: Double = 0.0
 ) {
     /** Bahnkrümmung 1/m (+ = Linkskurve). */
     val curvature get() = if (speedKmh > 3) yawRateDeg * DEG / (speedKmh / 3.6) else 0.0
@@ -56,7 +58,8 @@ data class SceneState(
                 tr.qx[i].toDouble(), ex(tr.qz), ex(tr.qth), ex(tr.qs), ex(tr.qphi),
                 tr.sF[i].toDouble(), tr.xR[i].toDouble(),
                 tr.fzF[i].toDouble(), tr.fzR[i].toDouble(), tr.fxF[i].toDouble(), tr.fxR[i].toDouble(),
-                tr.speed[i].toDouble(), tr.t[i].toDouble(), tr.lean[i].toDouble(), tr.pitch[i].toDouble(), tr.steer[i].toDouble(), tr.yawRate[i].toDouble()
+                tr.speed[i].toDouble(), tr.t[i].toDouble(), tr.lean[i].toDouble(), tr.pitch[i].toDouble(), tr.steer[i].toDouble(), tr.yawRate[i].toDouble(),
+                (tr.bob[i] * k)
             )
         }
 
@@ -92,7 +95,7 @@ enum class BikePart(val title: String, val keys: List<String>, val info: String)
     ),
     RIDER(
         "Fahrer und Beladung", listOf("rider", "passenger", "luggage", "fuel"),
-        "Der Fahrer ist starr mit dem Motorrad verbunden (Annahme). Sein Schwerpunkt liegt bei rund 40 % des Radstands vor der Hinterachse und 0,92 m hoch. Mehr Gewicht heißt mehr Durchhang; dann mehr Vorspannung."
+        "Der Fahrer sitzt auf dem Motorrad und federt auf Sitz und Rasten senkrecht mit (Annahme: 70 % seiner Masse, Eigenfrequenz 5 Hz); im Durchhang wirkt er als feste Last. Sein Schwerpunkt liegt bei rund 40 % des Radstands vor der Hinterachse und 0,92 m hoch. Mehr Gewicht heißt mehr Durchhang; dann mehr Vorspannung."
     ),
     CHASSIS(
         "Rahmen und Geometrie", listOf("fProt", "rShim"),

@@ -151,6 +151,7 @@ class Trace(n: Int) {
     val throttle = FloatArray(n) // Gasgriff 0–1 (Antrieb / größter Antrieb)
     val brakeG = FloatArray(n)  // Soll-Verzögerung g
     val tuck = FloatArray(n)    // Fahrerhaltung 0 = aufrecht, 1 = geduckt
+    val bob = FloatArray(n)     // Fahrer federt gegenüber dem Sitz, m (+ = nach oben, 1.11)
     var size = 0
 }
 
@@ -748,6 +749,7 @@ fun runScenario(
                 tr.qx[k] = sim.q[0].toFloat(); tr.qz[k] = sim.q[1].toFloat(); tr.qth[k] = sim.q[2].toFloat()
                 tr.qs[k] = sim.q[3].toFloat(); tr.qphi[k] = sim.q[4].toFloat()
                 tr.roadF[k] = sim.roadF.toFloat(); tr.roadR[k] = sim.roadR.toFloat()
+                tr.bob[k] = sim.bob.toFloat()
                 tr.lean[k] = (phi / DEG).toFloat()
                 if (lat != null) {
                     tr.steer[k] = (lat.q[4] / DEG).toFloat(); tr.yawRate[k] = (lat.qd[2] / DEG).toFloat()

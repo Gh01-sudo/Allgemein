@@ -460,16 +460,19 @@ fun DrawScope.drawBike(f: BikeFrame, m: Mapper, c: BikeColors, o: SceneOptions, 
 private fun DrawScope.rider(m: Mapper, f: BikeFrame, c: BikeColors, tech: Boolean, passenger: Boolean) {
     val a = if (tech) 0.22f else 1f
     fun B(x: Double, z: Double) = m.p(f.body(x, z))
+    // Fahrer federt auf dem Sitz (1.11): Oberkörper voll, Hüfte halb, Hände am Lenker und Füße auf den Rasten fest
+    val bobPx = if (passenger) 0f else m.len(f.st.riderBob)
+    fun up(o: Offset, w: Float) = Offset(o.x, o.y - bobPx * w)
     val suit = c.leather.copy(alpha = a)
     val dx = if (passenger) -0.30 else 0.0
     val dz = if (passenger) 0.05 else 0.0
-    val hip = B(0.47 + dx, 0.87 + dz)
+    val hip = up(B(0.47 + dx, 0.87 + dz), 0.5f)
     val knee = if (passenger) B(0.34, 0.74) else B(0.70, 0.70)
     val ankle = if (passenger) B(0.20, 0.58) else B(0.44, 0.47)
     val toe = if (passenger) B(0.27, 0.55) else B(0.51, 0.42)
-    val shoulder = if (passenger) B(0.32, 1.22) else B(0.82, 1.11)
-    val head = if (passenger) B(0.38, 1.35) else B(0.955, 1.205)
-    val elbow = if (passenger) B(0.44, 1.05) else B(0.94, 0.99)
+    val shoulder = up(if (passenger) B(0.32, 1.22) else B(0.82, 1.11), 1f)
+    val head = up(if (passenger) B(0.38, 1.35) else B(0.955, 1.205), 1f)
+    val elbow = up(if (passenger) B(0.44, 1.05) else B(0.94, 0.99), 0.6f)
     val hand = if (passenger) B(0.52, 0.98) else B(1.065, 0.925)
     drawLine(suit, hip, knee, m.len(0.13), StrokeCap.Round)
     drawLine(suit, knee, ankle, m.len(0.095), StrokeCap.Round)
@@ -533,7 +536,13 @@ private fun DrawScope.highlight(m: Mapper, f: BikeFrame, p: BikePart, col: Color
         BikePart.SWINGARM -> drawLine(glow, m.p(f.pivot), m.p(f.rearAxle), w * 1.6f, StrokeCap.Round)
         BikePart.FRONT_WHEEL -> drawCircle(glow, m.len(f.veh.rf), m.p(f.frontAxle), style = Stroke(w))
         BikePart.REAR_WHEEL -> drawCircle(glow, m.len(f.veh.rr), m.p(f.rearAxle), style = Stroke(w))
-        BikePart.RIDER -> drawLine(glow, m.p(f.body(BikeFrame.RIDER_HIP)), m.p(f.body(BikeFrame.RIDER_HEAD)), w * 3.5f, StrokeCap.Round)
+        BikePart.RIDER -> {
+            // Wie rider(): Hüfte federt halb, Kopf voll mit (1.11), sonst rutscht die Markierung vom gezeichneten Fahrer
+            val bob = m.len(f.st.riderBob)
+            val hip = m.p(f.body(BikeFrame.RIDER_HIP)).let { Offset(it.x, it.y - bob * 0.5f) }
+            val head = m.p(f.body(BikeFrame.RIDER_HEAD)).let { Offset(it.x, it.y - bob) }
+            drawLine(glow, hip, head, w * 3.5f, StrokeCap.Round)
+        }
         BikePart.CHASSIS -> drawPath(smooth(BikeFrame.BODY_OUTLINE.map { m.p(f.body(it)) }), glow, style = Stroke(w * 0.6f))
     }
 }

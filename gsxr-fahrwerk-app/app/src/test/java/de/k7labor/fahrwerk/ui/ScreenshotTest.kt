@@ -132,6 +132,13 @@ class ScreenshotTest {
         shot("18-pruefstand-oben")
         scrollTo(4); shot("18a-pruefstand-vorher")
         scrollTo(5); shot("18b-messwerte-delta")
+        // 1.11: Vollbild mit Einsteller im Bild
+        rule.onNode(hasContentDescription("Vollbild")).performClick(); pump(4)
+        rule.onNode(hasContentDescription("Vollbild schließen")).assertExists()
+        org.junit.Assert.assertTrue(vm.fullSim.value)
+        shot("19-vollbild")
+        rule.onNode(hasContentDescription("Vollbild schließen")).performClick(); pump(2)
+        org.junit.Assert.assertFalse(vm.fullSim.value)
 
         // Rückgängig ist ein eigener Vorgang, auch gleich nach dem Verstellen: „Vorher“ wird der Stand mit 3,
         // die Leiste bietet den Weg zurück an (sonst verschwände sie und 3 wäre verloren)
