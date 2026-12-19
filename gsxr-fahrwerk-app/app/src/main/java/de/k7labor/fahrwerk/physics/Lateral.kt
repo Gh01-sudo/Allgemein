@@ -7,6 +7,7 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -20,11 +21,20 @@ class PlaneGeo(
     val fx: Double, val fz: Double,          // Vorderachse
     val sx: Double, val sz: Double,          // ein Punkt auf der Lenkachse
     val ux: Double, val uz: Double,          // Richtung der Lenkachse (Einheitsvektor, nach oben)
-    val c1x: Double, val c1z: Double,        // Schwerpunkt Rahmen (Maschine, Fahrer, Schwinge)
+    val c1x: Double, val c1z: Double,        // Schwerpunkt Rahmen (Maschine, Beine und Becken des Fahrers, Schwinge)
     val c2x: Double, val c2z: Double,        // Schwerpunkt Lenkung (Gabel, Lenker, Bremsen ohne Rad)
-    val m1: Double, val m2: Double,
-    val i1: DoubleArray                      // Trägheit Rahmen um den Schwerpunkt: Ixx, Iyy, Izz, Ixz
+    val m1: Double,
+    val i1: DoubleArray,                     // Trägheit Rahmen um den Schwerpunkt: Ixx, Iyy, Izz, Ixz
+    val twX: Double, val twZ: Double,        // Punkt auf der Achse der Rahmenverwindung (senkrecht zur Lenkachse)
+    val hipX: Double, val hipZ: Double,      // Hüftgelenk des Fahrers
+    val torsoX: Double, val torsoZ: Double,  // Oberkörper-Schwerpunkt relativ zur Hüfte
+    val mTorso: Double,                      // Oberkörper (62 % der Fahrermasse)
+    val mLower: Double,                      // Beine und Becken: rutschen beim Hanging-off mit dem Gesäß nach innen
+    val kTorso: Double, val cTorso: Double   // Hüfte: Nm/rad und Nms/rad
 ) {
+    /** Masse der Lenkung (obere Teile + Gleitrohre/Sättel ohne Rad). */
+    val m2: Double get() = K7.M_STEER_UPPER + (K7.M_UNSPRUNG_F - K7.M_WHEEL_F)
+
     companion object {
         /** Aus dem ebenen Modell im aktuellen Zustand. */
         fun from(sim: Sim): PlaneGeo {
@@ -43,21 +53,40 @@ class PlaneGeo(
             val loX = sim.pfX + ux * 0.08; val loZ = sim.pfZ + uz * 0.08
             val m2 = mUp + mLow
             val c2x = (mUp * upX + mLow * loX) / m2; val c2z = (mUp * upZ + mLow * loZ) / m2
-            // Rahmen = gefederte Masse ohne obere Lenkung + Schwinge
+            // Fahrer: Hüfte und Oberkörper-Schwerpunkt (körperfest, wie das ebene Modell sie trägt)
+            val rider = max(v.st.rider, 0.0)
+            val mT = rider * K7.TORSO_SHARE
+            fun wx(px: Double, pz: Double) = sim.q[0] + (px - v.pivotX) * c - (pz - v.pivotZ) * s
+            fun wz(px: Double, pz: Double) = sim.q[1] + (px - v.pivotX) * s + (pz - v.pivotZ) * c
+            val hx = wx(K7.HIP_PT[0], K7.HIP_PT[1]); val hz = wz(K7.HIP_PT[0], K7.HIP_PT[1])
+            val tx = wx(K7.TORSO_PT[0], K7.TORSO_PT[1]); val tz = wz(K7.TORSO_PT[0], K7.TORSO_PT[1])
+            // Rahmen = gefederte Masse ohne obere Lenkung + Schwinge, dann ohne Oberkörper
             val gx = sim.q[0] + c * v.cgX - s * v.cgZ; val gz = sim.q[1] + s * v.cgX + c * v.cgZ
             val sax = (sim.q[0] + sim.prX) / 2; val saz = (sim.q[1] + sim.prZ) / 2
-            val m1 = v.mS - mUp + v.mSa
-            val c1x = (v.mS * gx - mUp * upX + v.mSa * sax) / m1
-            val c1z = (v.mS * gz - mUp * upZ + v.mSa * saz) / m1
-            // Rollen und Gieren: Trägheitsradien (Annahme); Nicken aus dem ebenen Modell
-            val ixx = m1 * K7.K_ROLL * K7.K_ROLL
-            val izz = m1 * K7.K_YAW * K7.K_YAW
+            val mAll = v.mS - mUp + v.mSa
+            val cax = (v.mS * gx - mUp * upX + v.mSa * sax) / mAll
+            val caz = (v.mS * gz - mUp * upZ + v.mSa * saz) / mAll
+            val m1 = mAll - mT
+            val c1x = (mAll * cax - mT * tx) / m1
+            val c1z = (mAll * caz - mT * tz) / m1
+            // Rollen und Gieren: Trägheitsradien gelten für alles zusammen; Oberkörper herausrechnen
+            val kt2 = K7.TORSO_GYR * K7.TORSO_GYR
+            val ixx = max(mAll * K7.K_ROLL * K7.K_ROLL - m1 * (c1z - caz) * (c1z - caz) - mT * ((tz - caz) * (tz - caz) + kt2),
+                0.4 * m1 * K7.K_ROLL * K7.K_ROLL)
+            val izz = max(mAll * K7.K_YAW * K7.K_YAW - m1 * (c1x - cax) * (c1x - cax) - mT * ((tx - cax) * (tx - cax) + kt2),
+                0.4 * m1 * K7.K_YAW * K7.K_YAW)
             val iyy = v.iS + v.iSa
             val ixz = m1 * K7.K_XZ * K7.K_XZ   // Tensor-Element −∫xz dm > 0: Fahrer hinten oben, Motor vorn unten
+            // Achse der Rahmenverwindung: senkrecht zur Lenkachse, schneidet sie in TWIST_H über der Straße
+            val d = (sim.roadR + K7.TWIST_H - sz) / uz
+            val twx = sx + ux * d; val twz = sz + uz * d
+            val share = rider / K7.REF_RIDER
             return PlaneGeo(
                 sim.prZ - sim.roadR, sim.pfZ - sim.roadF,
                 sim.pfX - ox, sim.pfZ - oz, sx - ox, sz - oz, ux, uz,
-                c1x - ox, c1z - oz, c2x - ox, c2z - oz, m1, m2, doubleArrayOf(ixx, iyy, izz, ixz)
+                c1x - ox, c1z - oz, c2x - ox, c2z - oz, m1, doubleArrayOf(ixx, iyy, izz, ixz),
+                twx - ox, twz - oz, hx - ox, hz - oz, tx - hx, tz - hz,
+                mT, rider - mT, K7.TORSO_K * share, K7.TORSO_C * share
             )
         }
     }
@@ -65,18 +94,21 @@ class PlaneGeo(
 
 /** Seitenkraft-Reifen (Magic Formula für Motorradreifen, Schräglauf + Sturz). */
 object LatTyre {
-    /** Seitenkraft je Normalkraft (stationär). alpha > 0 drückt nach links, gamma > 0 = nach rechts geneigt. */
-    fun fy(front: Boolean, alpha: Double, gamma: Double, d: Double): Double {
-        val b = if (front) K7.LAT_B_F else K7.LAT_B_R
+    /**
+     * Seitenkraft je Normalkraft (stationär). alpha > 0 drückt nach links, gamma > 0 = nach rechts geneigt.
+     * corn = Schräglaufsteifigkeit relativ zum Bezug (Warmdruck).
+     */
+    fun fy(front: Boolean, alpha: Double, gamma: Double, d: Double, corn: Double = 1.0): Double {
+        val b = (if (front) K7.LAT_B_F else K7.LAT_B_R) * corn
         val bg = if (front) K7.CAMB_B_F else K7.CAMB_B_R
         val x = K7.LAT_C * atan(b * alpha) - K7.CAMB_C * atan(bg * gamma)
         return d * sin(x.coerceIn(-Math.PI / 2, Math.PI / 2))
     }
 
-    /** Rückstellmoment (Nm) um die Hochachse aus dem Schräglaufanteil. */
-    fun mz(front: Boolean, alpha: Double, n: Double): Double {
-        val t = K7.PNEU_TRAIL * (if (front) 1.0 else 1.2)
-        val ca = (if (front) K7.LAT_B_F else K7.LAT_B_R) * K7.LAT_C
+    /** Rückstellmoment (Nm) um die Hochachse aus dem Schräglaufanteil; mehr Luftdruck verkürzt den Reifennachlauf. */
+    fun mz(front: Boolean, alpha: Double, n: Double, corn: Double = 1.0): Double {
+        val t = K7.PNEU_TRAIL * (if (front) 1.0 else 1.2) / corn
+        val ca = (if (front) K7.LAT_B_F else K7.LAT_B_R) * K7.LAT_C * corn
         return -t * n * ca * alpha / (1 + (alpha / 0.08) * (alpha / 0.08))
     }
 }
@@ -85,18 +117,21 @@ object LatTyre {
  * Räumliches Modell für Kurvenfahrt, Pendeln und Lenkerschlagen.
  *
  * Koordinaten q: 0 = X, 1 = Y (Aufstandspunkt hinten, m), 2 = Gieren ψ, 3 = Rollen φ (+ = nach rechts),
- * 4 = Lenkwinkel δ (+ = nach links, um die Lenkachse), 5/6 = Drehwinkel Hinter-/Vorderrad (vorgegeben).
- * Vier Körper: Rahmen mit Fahrer, Lenkung, Hinterrad, Vorderrad, jeweils mit voller Trägheit;
- * Kreiselkräfte der Räder ergeben sich daraus. Die Reifen sind Tori (Kronenradius), das Vorderrad
- * berührt die Straße immer: Dafür nickt der Rahmen um einen kleinen Zusatzwinkel μ.
+ * 4 = Lenkwinkel δ (+ = nach links, um die Lenkachse), 5 = Rahmenverwindung (um eine Achse senkrecht zur
+ * Lenkachse), 6 = Oberkörper des Fahrers gegenüber dem Rahmen (Rollen um die Hüfte),
+ * 7/8 = Drehwinkel Hinter-/Vorderrad (vorgegeben).
+ * Fünf Körper: Rahmen mit Beinen und Becken des Fahrers, Lenkung, Hinterrad, Vorderrad, Oberkörper,
+ * jeweils mit voller Trägheit; Kreiselkräfte der Räder ergeben sich daraus. Die Reifen sind Tori
+ * (Kronenradius), das Vorderrad berührt die Straße immer: Dafür nickt der Rahmen um einen kleinen Zusatzwinkel μ.
+ * Rahmen und Fahrer nach Sharp, Evangelou, Limebeer 2004 (Modell einer GSX-R 1000).
  * Die Bewegungsgleichungen entstehen numerisch aus der Kinematik (virtuelle Leistung):
  * M(q) q̈ = Q − Σ (Jᵀ m a_bias + Jwᵀ (I ω̇_bias + ω × I ω)).
  */
 class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
     var geo: PlaneGeo = geo0
         private set
-    val q = DoubleArray(7)
-    val qd = DoubleArray(7)
+    val q = DoubleArray(NQ)
+    val qd = DoubleArray(NQ)
     var fyF = 0.0
     var fyR = 0.0
     var mu = 0.0        // Zusatz-Nickwinkel aus dem Kontakt vorn
@@ -106,65 +141,50 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
     var fxF = 0.0; var fxR = 0.0         // Längskräfte aus dem ebenen Modell
     var muRoad = 1.0
     var gripF = 1.0; var gripR = 1.0
+    var cornF = 1.0; var cornR = 1.0     // Schräglaufsteifigkeit relativ zum Bezug (Luftdruck)
     var uRef = 0.0                        // Fahrgeschwindigkeit (m/s)
     var torque = 0.0                      // Lenkmoment des Fahrers (Nm, + = nach links)
+    var hipShift = 0.0                    // Gesäß nach links (m, + = links) beim Hanging-off
+    var torsoRef = 0.0                    // Soll-Neigung des Oberkörpers gegenüber dem Rahmen (rad)
 
     // Ausgänge
     var alphaF = 0.0; var alphaR = 0.0
     var gammaF = 0.0; var gammaR = 0.0
     var useF = 0.0; var useR = 0.0        // Ausnutzung der Haftung (0–1)
+    var latUseF = 0.0; var latUseR = 0.0  // davon die Seitenkraft allein (für die Reibungsellipse im ebenen Modell)
     var latAcc = 0.0
     var yawRate = 0.0
 
     // ---- Kinematik ----
     private class Kin {
-        val p = Array(4) { DoubleArray(3) }
-        val r = Array(4) { DoubleArray(9) }
+        val p = Array(NB) { DoubleArray(3) }
+        val r = Array(NB) { DoubleArray(9) }
         val cF = DoubleArray(3)
         var mu = 0.0
     }
 
     private val k0 = Kin(); private val kp = Kin(); private val km = Kin()
     private val kA = Kin(); private val kB = Kin()
-    private val tq = DoubleArray(7)
-
-    private fun rotZX(psi: Double, phi: Double, out: DoubleArray) {
-        val cp = cos(psi); val sp = sin(psi); val cf = cos(phi); val sf = sin(phi)
-        // Rz(ψ)·Rx(φ)
-        out[0] = cp; out[1] = -sp * cf; out[2] = sp * sf
-        out[3] = sp; out[4] = cp * cf; out[5] = -cp * sf
-        out[6] = 0.0; out[7] = sf; out[8] = cf
-    }
-
-    private fun mul(a: DoubleArray, b: DoubleArray, out: DoubleArray) {
-        for (i in 0 until 3) for (j in 0 until 3) out[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]
-    }
-
-    private fun rotY(b: Double, out: DoubleArray) {
-        val c = cos(b); val s = sin(b)
-        out[0] = c; out[1] = 0.0; out[2] = s
-        out[3] = 0.0; out[4] = 1.0; out[5] = 0.0
-        out[6] = -s; out[7] = 0.0; out[8] = c
-    }
-
-    /** Drehung um die Achse (ux, 0, uz) um den Winkel d (Rodrigues). */
-    private fun rotAxis(ux: Double, uz: Double, d: Double, out: DoubleArray) {
-        val c = cos(d); val s = sin(d); val t = 1 - c
-        out[0] = t * ux * ux + c; out[1] = -s * uz; out[2] = t * ux * uz
-        out[3] = s * uz; out[4] = c; out[5] = -s * ux
-        out[6] = t * ux * uz; out[7] = s * ux; out[8] = t * uz * uz + c
-    }
-
-    private fun apply(r: DoubleArray, x: Double, y: Double, z: Double, out: DoubleArray, add: DoubleArray? = null) {
-        val a0 = add?.get(0) ?: 0.0; val a1 = add?.get(1) ?: 0.0; val a2 = add?.get(2) ?: 0.0
-        out[0] = a0 + r[0] * x + r[1] * y + r[2] * z
-        out[1] = a1 + r[3] * x + r[4] * y + r[5] * z
-        out[2] = a2 + r[6] * x + r[7] * y + r[8] * z
-    }
+    private val tq = DoubleArray(NQ)
 
     private val rl = DoubleArray(9); private val ry = DoubleArray(9); private val rfr = DoubleArray(9)
-    private val rs = DoubleArray(9); private val r2 = DoubleArray(9); private val tmp = DoubleArray(9)
+    private val rs = DoubleArray(9); private val rt = DoubleArray(9); private val rts = DoubleArray(9)
+    private val r2 = DoubleArray(9); private val rx = DoubleArray(9)
     private val axle = DoubleArray(3); private val v3 = DoubleArray(3)
+
+    /** Punkt der Lenkung (Ebenen-Koordinaten) nach Lenkeinschlag und Rahmenverwindung, dann in die Welt. */
+    private fun steerPoint(x: Double, z: Double, out: DoubleArray) {
+        val g = geo
+        // Lenkung um die Lenkachse durch S
+        val dx = x - g.sx; val dz = z - g.sz
+        val px = rs[0] * dx + rs[2] * dz + g.sx
+        val py = rs[3] * dx + rs[5] * dz
+        val pz = rs[6] * dx + rs[8] * dz + g.sz
+        // Verwindung um die Achse durch den Punkt T
+        val ex = px - g.twX; val ez = pz - g.twZ
+        apply(rfr, rt[0] * ex + rt[1] * py + rt[2] * ez + g.twX, rt[3] * ex + rt[4] * py + rt[5] * ez,
+            rt[6] * ex + rt[7] * py + rt[8] * ez + g.twZ, out, axle)
+    }
 
     /** Vorderachse und Aufstandspunkt vorn für Zusatznicken mu; gibt die Höhe des Aufstandspunkts zurück. */
     private fun frontContact(q: DoubleArray, mu: Double, out: Kin): Double {
@@ -173,14 +193,13 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
         rotY(mu, ry)
         mul(rl, ry, rfr)
         rotAxis(g.ux, g.uz, q[4], rs)
-        mul(rfr, rs, r2)
+        rotAxis(g.uz, -g.ux, q[5], rt)
+        mul(rt, rs, rts)
+        mul(rfr, rts, r2)
         // Hinterachse
         apply(rl, 0.0, 0.0, g.rr - K7.CROWN_R, axle)
         axle[0] += q[0]; axle[1] += q[1]; axle[2] += K7.CROWN_R
-        // Vorderachse: Sp + Rs (F0 − Sp) in Ebenen-Koordinaten, dann in die Welt
-        val dx = g.fx - g.sx; val dz = g.fz - g.sz
-        val ex = rs[0] * dx + rs[2] * dz; val ey = rs[3] * dx + rs[5] * dz; val ez = rs[6] * dx + rs[8] * dz
-        apply(rfr, g.sx + ex, ey, g.sz + ez, out.p[3], axle)
+        steerPoint(g.fx, g.fz, out.p[3])
         // Radachse und tiefster Punkt des Torus
         val ax = r2[1]; val ay = r2[4]; val az = r2[7]
         var dx2 = az * ax; var dy2 = az * ay; var dz2 = -1 + az * az
@@ -207,38 +226,43 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
         frontContact(q, m, out)
         out.mu = m
         val g = geo
-        // Rahmen
-        apply(rfr, g.c1x, 0.0, g.c1z, out.p[0], axle)
+        // Rahmen: Beine und Becken rutschen mit dem Gesäß nach innen
+        apply(rfr, g.c1x, g.mLower * hipShift / g.m1, g.c1z, out.p[0], axle)
         rfr.copyInto(out.r[0])
         // Lenkung
-        val dx = g.c2x - g.sx; val dz = g.c2z - g.sz
-        val ex = rs[0] * dx + rs[2] * dz; val ey = rs[3] * dx + rs[5] * dz; val ez = rs[6] * dx + rs[8] * dz
-        apply(rfr, g.sx + ex, ey, g.sz + ez, out.p[1], axle)
+        steerPoint(g.c2x, g.c2z, out.p[1])
         r2.copyInto(out.r[1])
         // Hinterrad
         axle.copyInto(out.p[2])
-        rotY(q[5], ry); mul(rfr, ry, out.r[2])
+        rotY(q[7], ry); mul(rfr, ry, out.r[2])
         // Vorderrad (Lage schon in frontContact)
-        rotY(q[6], ry); mul(r2, ry, out.r[3])
+        rotY(q[8], ry); mul(r2, ry, out.r[3])
+        // Oberkörper: rollt um die Hüfte (Achse längs)
+        val c = cos(q[6]); val s = sin(q[6])
+        rx[0] = 1.0; rx[1] = 0.0; rx[2] = 0.0
+        rx[3] = 0.0; rx[4] = c; rx[5] = -s
+        rx[6] = 0.0; rx[7] = s; rx[8] = c
+        mul(rfr, rx, out.r[4])
+        apply(rx, g.torsoX, 0.0, g.torsoZ, v3)
+        apply(rfr, g.hipX + v3[0], hipShift + v3[1], g.hipZ + v3[2], out.p[4], axle)
     }
 
     // ---- Dynamik ----
-    private val nB = 4
-    private val mass = DoubleArray(4)
-    private val iBody = Array(4) { DoubleArray(9) }   // Trägheit in Körperachsen
-    private val jv = Array(4) { Array(3) { DoubleArray(7) } }
-    private val jw = Array(4) { Array(3) { DoubleArray(7) } }
-    private val av = Array(4) { DoubleArray(3) }
-    private val aw = Array(4) { DoubleArray(3) }
-    private val om = Array(4) { DoubleArray(3) }
-    private val iw = Array(4) { DoubleArray(9) }      // Trägheit in Weltachsen
-    val mm = Array(5) { DoubleArray(5) }
-    val rhs = DoubleArray(5)
-    val qdd = DoubleArray(5)
+    private val mass = DoubleArray(NB)
+    private val iBody = Array(NB) { DoubleArray(9) }   // Trägheit in Körperachsen
+    private val jv = Array(NB) { Array(3) { DoubleArray(NQ) } }
+    private val jw = Array(NB) { Array(3) { DoubleArray(NQ) } }
+    private val av = Array(NB) { DoubleArray(3) }
+    private val aw = Array(NB) { DoubleArray(3) }
+    private val om = Array(NB) { DoubleArray(3) }
+    private val iw = Array(NB) { DoubleArray(9) }      // Trägheit in Weltachsen
+    val mm = Array(NF) { DoubleArray(NF) }
+    val rhs = DoubleArray(NF)
+    val qdd = DoubleArray(NF)
 
     private fun setupBodies() {
         val g = geo
-        mass[0] = g.m1; mass[1] = g.m2; mass[2] = K7.M_WHEEL_R; mass[3] = K7.M_WHEEL_F
+        mass[0] = g.m1; mass[1] = g.m2; mass[2] = K7.M_WHEEL_R; mass[3] = K7.M_WHEEL_F; mass[4] = max(g.mTorso, 1e-3)
         // Rahmen: Ixx, Iyy, Izz, Ixz in Ebenen-Achsen
         iBody[0].fill(0.0)
         iBody[0][0] = g.i1[0]; iBody[0][4] = g.i1[1]; iBody[0][8] = g.i1[2]; iBody[0][2] = g.i1[3]; iBody[0][6] = g.i1[3]
@@ -251,32 +275,29 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
         for ((k, spin) in listOf(2 to K7.I_WHEEL_R, 3 to K7.I_WHEEL_F)) {
             iBody[k].fill(0.0); iBody[k][0] = spin * 0.55; iBody[k][4] = spin; iBody[k][8] = spin * 0.55
         }
+        // Oberkörper: Trägheitsradius 0,17 m, um die Hochachse schlanker
+        val it4 = mass[4] * K7.TORSO_GYR * K7.TORSO_GYR
+        iBody[4].fill(0.0); iBody[4][0] = it4; iBody[4][4] = it4; iBody[4][8] = it4 * 0.7
     }
 
     init { setupBodies() }
 
     fun updateGeo(g: PlaneGeo) { geo = g; setupBodies() }
 
-    private fun vee(dr: DoubleArray, r: DoubleArray, out: DoubleArray) {
-        // W = dR · Rᵀ (schiefsymmetrisch), ω = (W32, W13, W21)
-        fun w(i: Int, j: Int) = dr[i * 3] * r[j * 3] + dr[i * 3 + 1] * r[j * 3 + 1] + dr[i * 3 + 2] * r[j * 3 + 2]
-        out[0] = 0.5 * (w(2, 1) - w(1, 2))
-        out[1] = 0.5 * (w(0, 2) - w(2, 0))
-        out[2] = 0.5 * (w(1, 0) - w(0, 1))
-    }
-
     private val dr = DoubleArray(9)
+    private val tmp = DoubleArray(9)
     private val wTmp = DoubleArray(3)
-    private val wA = Array(4) { DoubleArray(3) }
+    private val wA = Array(NB) { DoubleArray(3) }
+    private val wB = Array(NB) { DoubleArray(3) }
 
     /** Winkelgeschwindigkeiten auf der Bahn q + t·q̇ bei t = tau. */
     private fun omegaAt(tau: Double, out: Array<DoubleArray>) {
         val e = 1e-6
-        for (i in 0 until 7) tq[i] = q[i] + (tau + e) * qd[i]
+        for (i in 0 until NQ) tq[i] = q[i] + (tau + e) * qd[i]
         kin(tq, kA, k0.mu)
-        for (i in 0 until 7) tq[i] = q[i] + (tau - e) * qd[i]
+        for (i in 0 until NQ) tq[i] = q[i] + (tau - e) * qd[i]
         kin(tq, kB, k0.mu)
-        for (b in 0 until nB) {
+        for (b in 0 until NB) {
             for (j in 0 until 9) dr[j] = (kA.r[b][j] - kB.r[b][j]) / (2 * e)
             // R in der Mitte: Mittelwert reicht für die Projektion (Fehler O(e²))
             for (j in 0 until 9) tmp[j] = 0.5 * (kA.r[b][j] + kB.r[b][j])
@@ -284,39 +305,41 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
         }
     }
 
-    /** Baut Massenmatrix und rechte Seite für die freien Koordinaten 0–4 und löst nach q̈. */
+    private val ia = DoubleArray(3); private val iom = DoubleArray(3); private val gyro = DoubleArray(3)
+    private val cpt = DoubleArray(3)
+
+    /** Baut Massenmatrix und rechte Seite für die freien Koordinaten 0–6 und löst nach q̈. */
     fun accelerations() {
         kin(q, k0, mu)
         mu = k0.mu
         val h = 1e-6
-        // Jacobi-Matrizen (Spalten 0–4 numerisch, Raddrehung analytisch)
-        for (i in 0 until 5) {
+        // Jacobi-Matrizen (Spalten 0–6 numerisch, Raddrehung analytisch)
+        for (i in 0 until NF) {
             q.copyInto(tq); tq[i] += h; kin(tq, kp, mu)
             q.copyInto(tq); tq[i] -= h; kin(tq, km, mu)
-            for (b in 0 until nB) {
+            for (b in 0 until NB) {
                 for (c in 0 until 3) jv[b][c][i] = (kp.p[b][c] - km.p[b][c]) / (2 * h)
                 for (j in 0 until 9) dr[j] = (kp.r[b][j] - km.r[b][j]) / (2 * h)
                 vee(dr, k0.r[b], wTmp)
                 for (c in 0 until 3) jw[b][c][i] = wTmp[c]
             }
         }
-        for (b in 0 until nB) for (c in 0 until 3) { jv[b][c][5] = 0.0; jv[b][c][6] = 0.0; jw[b][c][5] = 0.0; jw[b][c][6] = 0.0 }
+        for (b in 0 until NB) for (c in 0 until 3) { jv[b][c][7] = 0.0; jv[b][c][8] = 0.0; jw[b][c][7] = 0.0; jw[b][c][8] = 0.0 }
         // Raddrehung um die eigene Achse (zweite Spalte der Lagematrix)
-        for (c in 0 until 3) { jw[2][c][5] = k0.r[2][c * 3 + 1]; jw[3][c][6] = k0.r[3][c * 3 + 1] }
+        for (c in 0 until 3) { jw[2][c][7] = k0.r[2][c * 3 + 1]; jw[3][c][8] = k0.r[3][c * 3 + 1] }
 
         // Beschleunigungsanteil bei q̈ = 0 (Zentripetal-, Coriolis- und Kreiselterme)
         val tau = 1e-3
-        for (i in 0 until 7) tq[i] = q[i] + tau * qd[i]
+        for (i in 0 until NQ) tq[i] = q[i] + tau * qd[i]
         kin(tq, kp, mu)
-        for (i in 0 until 7) tq[i] = q[i] - tau * qd[i]
+        for (i in 0 until NQ) tq[i] = q[i] - tau * qd[i]
         kin(tq, km, mu)
-        for (b in 0 until nB) for (c in 0 until 3) av[b][c] = (kp.p[b][c] - 2 * k0.p[b][c] + km.p[b][c]) / (tau * tau)
+        for (b in 0 until NB) for (c in 0 until 3) av[b][c] = (kp.p[b][c] - 2 * k0.p[b][c] + km.p[b][c]) / (tau * tau)
         omegaAt(tau, wA)
-        val wB = Array(4) { DoubleArray(3) }
         omegaAt(-tau, wB)
-        for (b in 0 until nB) for (c in 0 until 3) aw[b][c] = (wA[b][c] - wB[b][c]) / (2 * tau)
-        for (b in 0 until nB) {
-            for (c in 0 until 3) { var s = 0.0; for (i in 0 until 7) s += jw[b][c][i] * qd[i]; om[b][c] = s }
+        for (b in 0 until NB) for (c in 0 until 3) aw[b][c] = (wA[b][c] - wB[b][c]) / (2 * tau)
+        for (b in 0 until NB) {
+            for (c in 0 until 3) { var s = 0.0; for (i in 0 until NQ) s += jw[b][c][i] * qd[i]; om[b][c] = s }
             // I_welt = R I Rᵀ
             val r = k0.r[b]; val ib = iBody[b]
             for (i in 0 until 3) for (j in 0 until 3) {
@@ -328,20 +351,17 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
 
         for (r in mm) r.fill(0.0)
         rhs.fill(0.0)
-        for (b in 0 until nB) {
+        for (b in 0 until NB) {
             val m = mass[b]; val iwb = iw[b]
-            val ia = DoubleArray(3); val iom = DoubleArray(3)
             for (i in 0 until 3) {
                 ia[i] = iwb[i * 3] * aw[b][0] + iwb[i * 3 + 1] * aw[b][1] + iwb[i * 3 + 2] * aw[b][2]
                 iom[i] = iwb[i * 3] * om[b][0] + iwb[i * 3 + 1] * om[b][1] + iwb[i * 3 + 2] * om[b][2]
             }
-            val gyro = doubleArrayOf(
-                om[b][1] * iom[2] - om[b][2] * iom[1],
-                om[b][2] * iom[0] - om[b][0] * iom[2],
-                om[b][0] * iom[1] - om[b][1] * iom[0]
-            )
-            for (i in 0 until 5) {
-                for (j in 0 until 5) {
+            gyro[0] = om[b][1] * iom[2] - om[b][2] * iom[1]
+            gyro[1] = om[b][2] * iom[0] - om[b][0] * iom[2]
+            gyro[2] = om[b][0] * iom[1] - om[b][1] * iom[0]
+            for (i in 0 until NF) {
+                for (j in 0 until NF) {
                     var s = 0.0
                     for (c in 0 until 3) s += m * jv[b][c][i] * jv[b][c][j]
                     for (c in 0 until 3) for (d in 0 until 3) s += jw[b][c][i] * iwb[c * 3 + d] * jw[b][d][j]
@@ -349,26 +369,30 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
                 }
                 var f = 0.0
                 for (c in 0 until 3) f -= jv[b][c][i] * m * av[b][c]
-                for (c in 0 until 3) f -= jw[b][c][i] * (ia[c] + gyro[c])
-                f -= jv[b][2][i] * m * G   // Schwerkraft
-                rhs[i] += f
+                for (c in 0 until 3) f -= (ia[c] + gyro[c]) * jw[b][c][i]
+                rhs[i] += f - jv[b][2][i] * m * G   // Schwerkraft
             }
         }
         tyreForces()
-        // Lenkungsdämpfer und Fahrer
-        rhs[4] += torque - damperC * qd[4]
+        // Lenkungsdämpfer mit Überdruckventil und Fahrer
+        val w = abs(qd[4])
+        var damp = if (w <= K7.STEER_BLOWOFF) damperC * w else damperC * (K7.STEER_BLOWOFF + (w - K7.STEER_BLOWOFF) * K7.STEER_BLOWOFF_SLOPE)
+        if (qd[4] < 0) damp = -damp
+        rhs[4] += torque - damp
         // Lenkanschlag: steifer, gedämpfter Gummipuffer ab ±STEER_LOCK
         val over = abs(q[4]) - K7.STEER_LOCK
-        if (over > 0) rhs[4] -= kotlin.math.sign(q[4]) * (K7.LOCK_K * over) + K7.LOCK_C * qd[4]
+        if (over > 0) rhs[4] -= K7.LOCK_C * qd[4] + K7.LOCK_K * over * sign(q[4])
+        // Rahmenverwindung: Drehfeder und Dämpfer
+        rhs[5] -= K7.TWIST_C * qd[5] + K7.TWIST_K * q[5]
+        // Oberkörper: Hüfte als Feder und Dämpfer zur Soll-Neigung
+        rhs[6] -= geo.cTorso * qd[6] + geo.kTorso * (q[6] - torsoRef)
         Sim.solveSmall(mm, rhs, qdd)
     }
-
-    private val cpt = DoubleArray(3)
 
     /** Kraft und Moment am Aufstandspunkt eines Rades (Punkt fest mit dem Rad-Träger verbunden). */
     private fun addContact(b: Int, px: Double, py: Double, pz: Double, fx: Double, fy: Double, fz: Double, mz: Double) {
         val rx = px - k0.p[b][0]; val ry = py - k0.p[b][1]; val rz = pz - k0.p[b][2]
-        for (i in 0 until 5) {
+        for (i in 0 until NF) {
             // Punkt-Jacobi: Jv − [r]× Jw
             val wx = jw[b][0][i]; val wy = jw[b][1][i]; val wz = jw[b][2][i]
             val jx = jv[b][0][i] + (wy * rz - wz * ry)
@@ -382,7 +406,7 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
     private fun contactVel(b: Int, px: Double, py: Double, pz: Double, out: DoubleArray) {
         val rx = px - k0.p[b][0]; val ry = py - k0.p[b][1]; val rz = pz - k0.p[b][2]
         for (c in 0 until 3) out[c] = 0.0
-        for (i in 0 until 5) {
+        for (i in 0 until NF) {
             val wx = jw[b][0][i]; val wy = jw[b][1][i]; val wz = jw[b][2][i]
             out[0] += (jv[b][0][i] + (wy * rz - wz * ry)) * qd[i]
             out[1] += (jv[b][1][i] + (wz * rx - wx * rz)) * qd[i]
@@ -393,10 +417,9 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
     private val ssF = DoubleArray(2); private val ssR = DoubleArray(2)
 
     private fun tyreForces() {
-        // Hinten: Aufstandspunkt (X, Y, 0)
-        val rR = k0.r[2]; val rF = k0.r[3]
-        for ((front, rot) in listOf(false to rR, true to rF)) {
+        for (front in booleanArrayOf(false, true)) {
             val b = if (front) 3 else 2
+            val rot = k0.r[b]
             val ax = rot[1]; val ay = rot[4]; val az = rot[7]
             // Fahrtrichtung des Reifens = Radachse × Hochachse, waagrecht normiert
             var tx = ay; var ty = -ax
@@ -412,28 +435,31 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
             val n = max(if (front) nF else nR, 0.0)
             val fx = if (front) fxF else fxR
             val dMax = muRoad * (if (front) gripF else gripR)
+            val corn = if (front) cornF else cornR
             // Reibungsellipse: was die Längskraft braucht, fehlt seitlich
             val dLat = sqrt(max(dMax * dMax - (fx / max(n, 1.0)).let { it * it }, (0.15 * dMax) * (0.15 * dMax)))
-            val ss = LatTyre.fy(front, alpha, gamma, dLat) * n
-            val mz = LatTyre.mz(front, alpha, n)
+            val ss = LatTyre.fy(front, alpha, gamma, dLat, corn) * n
+            val mz = LatTyre.mz(front, alpha, n, corn)
             val fy = if (front) fyF else fyR
             // Ausnutzung der Haftung; ein entlastetes Rad (über eine Welle) gilt als rutschend, höchstens 1
-            val use = (hypot(fy, fx) / max(dMax * n, 1.0)).coerceAtMost(1.0)
-            if (front) { ssF[0] = ss; alphaF = alpha; gammaF = gamma; useF = use }
-            else { ssR[0] = ss; alphaR = alpha; gammaR = gamma; useR = use }
+            val cap = max(dMax * n, 1.0)
+            val use = (hypot(fy, fx) / cap).coerceAtMost(1.0)
+            val lat = (abs(fy) / cap).coerceAtMost(1.0)
+            if (front) { ssF[0] = ss; alphaF = alpha; gammaF = gamma; useF = use; latUseF = lat }
+            else { ssR[0] = ss; alphaR = alpha; gammaR = gamma; useR = use; latUseR = lat }
             // Längskraft aus dem ebenen Modell, dazu ein Regler, der das Tempo mit dem ebenen Modell abgleicht
             var fl = fx
-            if (!front) fl += K7.LAT_SPEED_K * (geo.m1 + geo.m2 + K7.M_WHEEL_F + K7.M_WHEEL_R) * (uRef - vl)
+            if (!front) fl += K7.LAT_SPEED_K * (geo.m1 + geo.m2 + K7.M_WHEEL_F + K7.M_WHEEL_R + geo.mTorso) * (uRef - vl)
             addContact(b, px, py, 0.0, fl * tx + fy * lx, fl * ty + fy * ly, n, mz)
         }
     }
 
     /** Ein Zeitschritt (semi-implizites Euler-Verfahren) inklusive Einlaufverhalten der Seitenkräfte. */
     fun step(dt: Double) {
-        qd[5] = uRef / geo.rr
-        qd[6] = uRef / geo.rf
+        qd[7] = uRef / geo.rr
+        qd[8] = uRef / geo.rf
         accelerations()
-        for (i in 0 until 5) { qd[i] += qdd[i] * dt; q[i] += qd[i] * dt }
+        for (i in 0 until NF) { qd[i] += qdd[i] * dt; q[i] += qd[i] * dt }
         val u = max(abs(uRef), 1.0)
         fyF += dt * u / K7.RELAX_LAT_F * (ssF[0] - fyF)
         fyR += dt * u / K7.RELAX_LAT_R * (ssR[0] - fyR)
@@ -448,19 +474,68 @@ class Lateral(geo0: PlaneGeo, var damperC: Double = K7.STEER_DAMP) {
         fyF = 0.0; fyR = 0.0; mu = 0.0
     }
 
-    // ---- Linearisierung für Eigenformen ----
+    // ---- Linearisierung für Eigenformen und Regler ----
 
-    /** Zustandsableitung für z = [q0..4, q̇0..4, FyF, FyR]. */
+    /** Zustandsableitung für z = [q0..6, q̇0..6, FyF, FyR]. */
     fun derivative(z: DoubleArray, out: DoubleArray) {
-        for (i in 0 until 5) { q[i] = z[i]; qd[i] = z[5 + i] }
-        q[5] = 0.0; q[6] = 0.0
-        qd[5] = uRef / geo.rr; qd[6] = uRef / geo.rf
-        fyF = z[10]; fyR = z[11]
+        for (i in 0 until NF) { q[i] = z[i]; qd[i] = z[NF + i] }
+        q[7] = 0.0; q[8] = 0.0
+        qd[7] = uRef / geo.rr; qd[8] = uRef / geo.rf
+        fyF = z[2 * NF]; fyR = z[2 * NF + 1]
         accelerations()
-        for (i in 0 until 5) { out[i] = z[5 + i]; out[5 + i] = qdd[i] }
+        for (i in 0 until NF) { out[i] = z[NF + i]; out[NF + i] = qdd[i] }
         val u = max(abs(uRef), 1.0)
-        out[10] = u / K7.RELAX_LAT_F * (ssF[0] - fyF)
-        out[11] = u / K7.RELAX_LAT_R * (ssR[0] - fyR)
+        out[2 * NF] = u / K7.RELAX_LAT_F * (ssF[0] - fyF)
+        out[2 * NF + 1] = u / K7.RELAX_LAT_R * (ssR[0] - fyR)
+    }
+
+    companion object {
+        const val NQ = 9      // Koordinaten inkl. Raddrehungen
+        const val NF = 7      // frei
+        const val NB = 5      // Körper
+        const val NZ = 2 * NF + 2
+
+        private fun rotZX(psi: Double, phi: Double, out: DoubleArray) {
+            val cp = cos(psi); val sp = sin(psi); val cf = cos(phi); val sf = sin(phi)
+            // Rz(ψ)·Rx(φ)
+            out[0] = cp; out[1] = -sp * cf; out[2] = sp * sf
+            out[3] = sp; out[4] = cp * cf; out[5] = -cp * sf
+            out[6] = 0.0; out[7] = sf; out[8] = cf
+        }
+
+        private fun mul(a: DoubleArray, b: DoubleArray, out: DoubleArray) {
+            for (i in 0 until 3) for (j in 0 until 3) out[i * 3 + j] = a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]
+        }
+
+        private fun rotY(b: Double, out: DoubleArray) {
+            val c = cos(b); val s = sin(b)
+            out[0] = c; out[1] = 0.0; out[2] = s
+            out[3] = 0.0; out[4] = 1.0; out[5] = 0.0
+            out[6] = -s; out[7] = 0.0; out[8] = c
+        }
+
+        /** Drehung um die Achse (ux, 0, uz) um den Winkel d (Rodrigues). */
+        private fun rotAxis(ux: Double, uz: Double, d: Double, out: DoubleArray) {
+            val c = cos(d); val s = sin(d); val t = 1 - c
+            out[0] = t * ux * ux + c; out[1] = -s * uz; out[2] = t * ux * uz
+            out[3] = s * uz; out[4] = c; out[5] = -s * ux
+            out[6] = t * ux * uz; out[7] = s * ux; out[8] = t * uz * uz + c
+        }
+
+        private fun apply(r: DoubleArray, x: Double, y: Double, z: Double, out: DoubleArray, add: DoubleArray? = null) {
+            val a0 = add?.get(0) ?: 0.0; val a1 = add?.get(1) ?: 0.0; val a2 = add?.get(2) ?: 0.0
+            out[0] = a0 + r[0] * x + r[1] * y + r[2] * z
+            out[1] = a1 + r[3] * x + r[4] * y + r[5] * z
+            out[2] = a2 + r[6] * x + r[7] * y + r[8] * z
+        }
+
+        /** W = dR · Rᵀ (schiefsymmetrisch), ω = (W32, W13, W21). */
+        private fun vee(dr: DoubleArray, r: DoubleArray, out: DoubleArray) {
+            fun w(i: Int, j: Int) = dr[i * 3] * r[j * 3] + dr[i * 3 + 1] * r[j * 3 + 1] + dr[i * 3 + 2] * r[j * 3 + 2]
+            out[0] = 0.5 * (w(2, 1) - w(1, 2))
+            out[1] = 0.5 * (w(0, 2) - w(2, 0))
+            out[2] = 0.5 * (w(1, 0) - w(0, 1))
+        }
     }
 }
 
@@ -472,52 +547,75 @@ data class Stability(val speeds: DoubleArray, val weave: List<Mode?>, val wobble
 object StabilityAnalysis {
     val SPEEDS_KMH = DoubleArray(28) { 20.0 + it * 10.0 }   // 20–290 km/h
 
+    /** Reduzierter Zustand: X und Y kommen in den Gleichungen nicht vor (ohne Bedeutung für die Stabilität). */
+    private val KEEP: IntArray = ((2 until Lateral.NF) + (Lateral.NF until 2 * Lateral.NF) + listOf(2 * Lateral.NF, 2 * Lateral.NF + 1)).toIntArray()
+
+    /** Eigenwert mit Form: Beträge von Lenkung, Rollen, Verwindung, Oberkörper, Gieren (normiert). */
+    private class Cand(val m: Mode, val shape: DoubleArray)
+
+    /** Verwindungsform: Rahmen verwindet sich stärker als die halbe Lenkbewegung, über 12 Hz. */
+    private fun isTwist(c: Cand) = c.shape[2] > c.shape[0] * 0.5 && c.m.freqHz > 12.0
+
+    /** Verhältnis Gieren + Lenken zu Oberkörper: klein = Form des Fahrer-Oberkörpers. */
+    private fun riderRatio(c: Cand) = (c.shape[4] + c.shape[0]) / max(c.shape[3], 1e-12)
+
     /** Lineare Stabilität bei Geradeausfahrt (frei, ohne Fahrerhände, mit oder ohne Lenkungsdämpfer). */
     fun run(st: Setup, withDamper: Boolean = true, cal: Calibration = Physics.calibration, cancelled: () -> Boolean = { false }): Stability {
         val sim = Physics.staticState(st, cal)
         val geo = PlaneGeo.from(sim)
         val nF = sim.fzF; val nR = sim.fzR
+        val speeds = ArrayList<Double>()
         val weave = ArrayList<Mode?>(); val wobble = ArrayList<Mode?>(); val capsize = ArrayList<Double?>()
         for (vk in SPEEDS_KMH) {
             if (cancelled()) break
             val u = vk / 3.6
             val lat = Lateral(geo, if (withDamper) K7.steerDamping(u) else 0.0)
             lat.nF = nF; lat.nR = nR; lat.muRoad = st.profile.mu; lat.uRef = u
+            lat.cornF = corneringStiffnessFactor(true, st.pF, K7.T_STOCK)
+            lat.cornR = corneringStiffnessFactor(false, st.pR, K7.T_STOCK)
             val modes = modes(lat)
+            speeds += vk
             weave += modes.first; wobble += modes.second; capsize += modes.third
         }
-        return Stability(SPEEDS_KMH.copyOf(weave.size), weave, wobble, capsize)
+        return Stability(speeds.toDoubleArray(), weave, wobble, capsize)
     }
 
-    /** Eigenwerte der linearisierten Gleichungen; Zuordnung über Frequenzband und Dämpfung (Eigenvektoren werden nicht ausgewertet). */
+    /** Eigenwerte und -formen der linearisierten Gleichungen; Zuordnung über Frequenzband, Dämpfung und Form. */
     fun modes(lat: Lateral): Triple<Mode?, Mode?, Double?> {
-        val n = 12
+        val n = Lateral.NZ
         val z0 = DoubleArray(n)
-        z0[5] = lat.uRef
+        z0[Lateral.NF] = lat.uRef
         // stationäre Seitenkräfte = 0 bei Geradeausfahrt
         val a = Array(n) { DoubleArray(n) }
         val fp = DoubleArray(n); val fm = DoubleArray(n)
         for (j in 0 until n) {
-            val h = if (j < 5) 1e-6 else if (j < 10) 1e-5 else 1e-2
+            val h = if (j < Lateral.NF) 1e-6 else if (j < 2 * Lateral.NF) 1e-5 else 1e-2
             val zp = z0.copyOf(); zp[j] += h
             val zm = z0.copyOf(); zm[j] -= h
             lat.derivative(zp, fp); lat.derivative(zm, fm)
             for (i in 0 until n) a[i][j] = (fp[i] - fm[i]) / (2 * h)
         }
-        // X und Y kommen in den Gleichungen nicht vor (ohne Bedeutung für die Stabilität): herausnehmen
-        val keep = intArrayOf(2, 3, 4, 5, 6, 7, 8, 9, 10, 11)
-        val red = Array(keep.size) { i -> DoubleArray(keep.size) { j -> a[keep[i]][keep[j]] } }
+        val red = Array(KEEP.size) { i -> DoubleArray(KEEP.size) { j -> a[KEEP[i]][KEEP[j]] } }
         val ev = Eigen.eigenvalues(red) ?: return Triple(null, null, null)
-        var weave: Mode? = null; var wobble: Mode? = null; var cap: Double? = null
-        val complex = ev.filter { it.second > 1e-6 }.map { (re, im) -> Mode(im / (2 * Math.PI), -re / hypot(re, im), re) }
-        // Lenkerschlagen: schwingende Form 4–20 Hz mit der höchsten Frequenz unter den Fahrwerksformen
-        wobble = complex.filter { it.freqHz in 4.0..20.0 }.maxByOrNull { it.freqHz }
-        // Pendeln: am schwächsten gedämpfte Form 0,2–4,5 Hz. Nicht die schnellste: kurz bevor sie in zwei reelle Formen
-        // zerfällt, liegt bei manchen Tempi eine stark gedämpfte Lenk-/Reifenform (Dämpfung ≈ 90 %) im selben Band.
-        weave = complex.filter { it.freqHz in 0.2..4.5 && it != wobble }.minByOrNull { it.damping }
+        val cands = ev.filter { it.second > 1e-6 }.map { (re, im) ->
+            val vec = Eigen.eigenvector(red, re, im)
+            // Beträge in der Reihenfolge Lenkung, Rollen, Verwindung, Oberkörper, Gieren
+            val shape = if (vec == null) DoubleArray(5) { 1.0 } else DoubleArray(5) { k ->
+                val idx = intArrayOf(2, 1, 3, 4, 0)[k]
+                hypot(vec.first[idx], vec.second[idx])
+            }
+            Cand(Mode(im / (2 * Math.PI), -re / hypot(re, im), re), shape)
+        }
+        // Pendeln-Kandidaten 0,2–4,5 Hz ohne Verwindungsformen; die Form des Oberkörpers wird ausgeschlossen
+        val weaveBand = cands.filter { it.m.freqHz in 0.2..4.5 && !isTwist(it) }
+        val rider = weaveBand.minByOrNull { riderRatio(it) }?.let { if (weaveBand.size > 1 || riderRatio(it) < 0.15) it else null }
+        // Lenkerschlagen: schwingende Form 4–20 Hz mit der höchsten Frequenz (ohne Verwindungsform)
+        val wobble = cands.filter { it.m.freqHz in 4.0..20.0 && !isTwist(it) }.maxByOrNull { it.m.freqHz }
+        // Pendeln: am schwächsten gedämpfte der übrigen Formen
+        val weave = weaveBand.filter { it !== wobble && it !== rider }.minByOrNull { it.m.damping }
         // Kentern: langsamste reelle Form nahe null (positiv = fällt langsam um)
-        cap = ev.filter { abs(it.second) < 1e-6 && abs(it.first) < 3.0 && abs(it.first) > 1e-4 }.maxByOrNull { it.first }?.first
-        return Triple(weave, wobble, cap)
+        val cap = ev.filter { abs(it.second) < 1e-6 && abs(it.first) < 3.0 && abs(it.first) > 1e-4 }.maxByOrNull { it.first }?.first
+        return Triple(weave?.m, wobble?.m, cap)
     }
 }
 
@@ -686,75 +784,145 @@ object Eigen {
         }
         return (0 until n).map { wr[it] to wi[it] }
     }
+
+    /**
+     * Eigenvektor zu λ = re + i·im per inverser Iteration (3 Schritte) im reellen Ersatzsystem doppelter Größe.
+     * Rückgabe: Real- und Imaginärteil, normiert; null, wenn das System singulär ist.
+     */
+    fun eigenvector(a: Array<DoubleArray>, re: Double, im: Double): Pair<DoubleArray, DoubleArray>? {
+        val n = a.size
+        val sr = re * (1 + 1e-9) + 1e-9
+        val si = im * (1 + 1e-9)
+        var x = DoubleArray(n) { 1.0 / (it + 1) }
+        var y = DoubleArray(n)
+        repeat(3) {
+            val n2 = 2 * n
+            val m = Array(n2) { DoubleArray(n2 + 1) }
+            for (r in 0 until n) for (c in 0 until n) {
+                val v = a[r][c] - if (r == c) sr else 0.0
+                val s = if (r == c) si else 0.0
+                m[r][c] = v; m[r][n + c] = s
+                m[n + r][c] = -s; m[n + r][n + c] = v
+            }
+            for (r in 0 until n) { m[r][n2] = x[r]; m[n + r][n2] = y[r] }
+            for (col in 0 until n2) {
+                var piv = col
+                for (r in col + 1 until n2) if (abs(m[r][col]) > abs(m[piv][col])) piv = r
+                val t = m[piv]; m[piv] = m[col]; m[col] = t
+                val d = m[col][col]
+                if (abs(d) < 1e-300) return null
+                for (r in col + 1 until n2) {
+                    val f = m[r][col] / d
+                    if (f == 0.0) continue
+                    for (cc in col..n2) m[r][cc] -= f * m[col][cc]
+                }
+            }
+            val sol = DoubleArray(n2)
+            for (r in n2 - 1 downTo 0) {
+                var s = m[r][n2]
+                for (cc in r + 1 until n2) s -= m[r][cc] * sol[cc]
+                sol[r] = s / m[r][r]
+            }
+            val norm = sqrt(sol.sumOf { it * it })
+            if (norm == 0.0 || !norm.isFinite()) return null
+            x = DoubleArray(n) { sol[it] / norm }
+            y = DoubleArray(n) { sol[n + it] / norm }
+        }
+        return x to y
+    }
 }
 
 /**
  * Fahrer als Regler: hält eine Soll-Schräglage über das Lenkmoment (mit Gegenlenken, wie ein echter Fahrer).
  * Ausgelegt als optimaler Zustandsregler (LQR) auf das linearisierte Modell beim jeweiligen Tempo,
  * mit Integralanteil, damit die Schräglage auch in der Kurve ohne bleibende Abweichung erreicht wird.
- * Rückgeführt werden nur Größen, die der Fahrer spürt: Schräglage, Lenkwinkel, Quer- und Drehgeschwindigkeiten.
+ * Linearisiert wird immer bei den statischen Radlasten, ohne Längskräfte und ohne Hanging-off: Ein Regler,
+ * der mitten in einem Wheelie ausgelegt würde, wäre instabil. Der Zustand des Modells bleibt unverändert.
  */
-class LeanController(lat: Lateral, u: Double, sPhi: Double = 0.05, sRate: Double = 0.5, sInt: Double = 0.05, sTq: Double = 40.0) {
-    // Zustand w = [φ, δ, v_quer, ψ̇, φ̇, δ̇, FyF, FyR, ∫(φ − φ_soll)]
-    val k = DoubleArray(9)
-    private var integ = 0.0
+class LeanController(lat: Lateral, u: Double, staticLoads: Pair<Double, Double>) {
+    // Zustand w = [φ, δ, Verwindung, Oberkörper, v_quer, ψ̇, φ̇, δ̇, Verwindung˙, Oberkörper˙, FyF, FyR, ∫(φ − φ_soll)]
+    val k = DoubleArray(N + 1)
+    var integ = 0.0
 
     init {
-        val n = 8
-        val a = Array(n + 1) { DoubleArray(n + 1) }
-        val b = DoubleArray(n + 1)
-        val z0 = DoubleArray(12); z0[5] = u
-        fun toZ(w: DoubleArray): DoubleArray {
-            val z = z0.copyOf()
-            z[3] = w[0]; z[4] = w[1]; z[6] = w[2]; z[7] = w[3]; z[8] = w[4]; z[9] = w[5]; z[10] = w[6]; z[11] = w[7]
-            return z
-        }
+        // Zustand des Modells sichern
+        val qS = lat.q.copyOf(); val qdS = lat.qd.copyOf()
+        val sFxF = lat.fxF; val sFxR = lat.fxR; val sMu = lat.mu; val sTq = lat.torque; val sU = lat.uRef
+        val sHip = lat.hipShift; val sTorso = lat.torsoRef
+        val sNF = lat.nF; val sNR = lat.nR; val sFyF = lat.fyF; val sFyR = lat.fyR; val sDamp = lat.damperC
+        lat.uRef = u; lat.hipShift = 0.0; lat.torsoRef = 0.0
+        lat.nF = staticLoads.first; lat.nR = staticLoads.second
+        lat.fyF = 0.0; lat.fyR = 0.0; lat.fxF = 0.0; lat.fxR = 0.0
+        lat.damperC = K7.steerDamping(u)
+
+        val a = Array(N + 1) { DoubleArray(N + 1) }
+        val b = DoubleArray(N + 1)
+        val z0 = DoubleArray(Lateral.NZ); z0[Lateral.NF] = u
+        val f = DoubleArray(Lateral.NZ)
         fun wDot(w: DoubleArray, tq: Double, out: DoubleArray) {
-            val f = DoubleArray(12)
             lat.torque = tq
-            lat.derivative(toZ(w), f)
-            out[0] = f[3]; out[1] = f[4]
-            out[2] = f[6] - u * f[2]          // v_quer = Ẏ − u ψ (bei ψ = 0)
-            out[3] = f[7]; out[4] = f[8]; out[5] = f[9]; out[6] = f[10]; out[7] = f[11]
+            val z = z0.copyOf()
+            for (i in 0 until 4) z[3 + i] = w[i]                 // φ, δ, Verwindung, Oberkörper
+            z[Lateral.NF + 1] = w[4]                               // Ẏ
+            for (i in 0 until 5) z[Lateral.NF + 2 + i] = w[5 + i]  // ψ̇, φ̇, δ̇, …
+            z[2 * Lateral.NF] = w[10]; z[2 * Lateral.NF + 1] = w[11]
+            lat.derivative(z, f)
+            for (i in 0 until 4) out[i] = f[3 + i]
+            out[4] = f[Lateral.NF + 1] - u * f[2]                  // v_quer = Ẏ − u ψ (bei ψ = 0)
+            for (i in 0 until 5) out[5 + i] = f[Lateral.NF + 2 + i]
+            out[10] = f[2 * Lateral.NF]; out[11] = f[2 * Lateral.NF + 1]
         }
-        val fp = DoubleArray(n); val fm = DoubleArray(n)
-        for (j in 0 until n) {
-            val h = if (j < 2) 1e-6 else if (j < 6) 1e-5 else 1e-2
-            val wp = DoubleArray(n); wp[j] = h
-            val wm = DoubleArray(n); wm[j] = -h
+        val fp = DoubleArray(N); val fm = DoubleArray(N)
+        for (j in 0 until N) {
+            val h = if (j < 4) 1e-6 else if (j < 10) 1e-5 else 1e-2
+            val wp = DoubleArray(N); wp[j] = h
+            val wm = DoubleArray(N); wm[j] = -h
             wDot(wp, 0.0, fp); wDot(wm, 0.0, fm)
-            for (i in 0 until n) a[i][j] = (fp[i] - fm[i]) / (2 * h)
+            for (i in 0 until N) a[i][j] = (fp[i] - fm[i]) / (2 * h)
         }
-        wDot(DoubleArray(n), 1.0, fp); wDot(DoubleArray(n), -1.0, fm)
-        for (i in 0 until n) b[i] = (fp[i] - fm[i]) / 2
-        lat.torque = 0.0
-        a[n][0] = 1.0     // Integral der Schräglagen-Abweichung
-        // Gewichte: Schräglage ±0,05 rad, Integral ±0,05 rad·s, Lenkmoment ±40 Nm
-        val q = DoubleArray(n + 1)
-        q[0] = 1 / sPhi / sPhi; q[4] = 1 / sRate / sRate; q[1] = 1 / 0.2 / 0.2; q[5] = 1 / 5.0 / 5.0; q[n] = 1 / sInt / sInt
-        val r = 1 / sTq / sTq
-        val kk = Lqr.discrete(a, b, q, r, 0.005)
-        kk.copyInto(k)
+        wDot(DoubleArray(N), 1.0, fp); wDot(DoubleArray(N), -1.0, fm)
+        for (i in 0 until N) b[i] = (fp[i] - fm[i]) / 2
+
+        // Zustand wiederherstellen
+        qS.copyInto(lat.q); qdS.copyInto(lat.qd)
+        lat.fxF = sFxF; lat.fxR = sFxR; lat.mu = sMu; lat.torque = sTq; lat.uRef = sU
+        lat.hipShift = sHip; lat.torsoRef = sTorso
+        lat.nF = sNF; lat.nR = sNR; lat.fyF = sFyF; lat.fyR = sFyR; lat.damperC = sDamp
+
+        a[N][0] = 1.0     // Integral der Schräglagen-Abweichung
+        // Gewichte: Schräglage ±0,05 rad, Lenkwinkel ±0,2 rad, Rollrate ±0,5 rad/s, Lenkrate ±5 rad/s, Integral ±0,05 rad·s, Lenkmoment ±40 Nm
+        val q = DoubleArray(N + 1)
+        q[0] = 1 / 0.05 / 0.05; q[1] = 1 / 0.2 / 0.2; q[6] = 1 / 0.5 / 0.5; q[7] = 1 / 5.0 / 5.0; q[N] = 1 / 0.05 / 0.05
+        val r = 1 / 40.0 / 40.0
+        Lqr.discrete(a, b, q, r, 0.005).copyInto(k)
     }
 
-    /** Lenkmoment (Nm) für die Soll-Schräglage; Eingriffe des Fahrers sind auf ±100 Nm begrenzt. */
-    fun torque(lat: Lateral, phiRef: Double, phiRefDot: Double, dt: Double): Double {
+    /**
+     * Lenkmoment (Nm) für die Soll-Schräglage; Eingriffe des Fahrers sind auf ±100 Nm begrenzt.
+     * leanOffset: um so viel liegt der Gesamtschwerpunkt durch Hanging-off weiter innen (rad);
+     * Gierrate und Seitenkräfte der stationären Kurve folgen der Schräglage plus diesem Versatz.
+     */
+    fun torque(lat: Lateral, phiRef: Double, phiRefDot: Double, leanOffset: Double, dt: Double): Double {
         val psi = lat.q[2]
         val vq = -lat.qd[0] * sin(psi) + lat.qd[1] * cos(psi)
         val e = lat.q[3] - phiRef
-        // Sollwerte der stationären Kurvenfahrt: Gierrate und Seitenkräfte passend zur Soll-Schräglage
-        val tn = kotlin.math.tan(phiRef)
+        val tn = kotlin.math.tan(phiRef + leanOffset)
         val u = max(abs(lat.uRef), 1.0)
         val w = doubleArrayOf(
-            e, lat.q[4], vq, lat.qd[2] + G * tn / u, lat.qd[3] - phiRefDot, lat.qd[4],
+            e, lat.q[4], lat.q[5], lat.q[6] - lat.torsoRef, vq,
+            lat.qd[2] + G * tn / u, lat.qd[3] - phiRefDot, lat.qd[4], lat.qd[5], lat.qd[6],
             lat.fyF + lat.nF * tn, lat.fyR + lat.nR * tn, integ
         )
         var t = 0.0
-        for (i in 0 until 9) t -= k[i] * w[i]
+        for (i in 0..N) t -= k[i] * w[i]
         // Integral nur nachführen, solange der Sollwert steht und der Fahrer nicht am Anschlag lenkt (kein Aufwickeln)
         val saturated = abs(t) >= 100.0
         if (abs(phiRefDot) < 1e-3 && !saturated) integ = (integ + e * dt).coerceIn(-0.5, 0.5)
         return t.coerceIn(-100.0, 100.0)
+    }
+
+    companion object {
+        const val N = 12
     }
 }
 

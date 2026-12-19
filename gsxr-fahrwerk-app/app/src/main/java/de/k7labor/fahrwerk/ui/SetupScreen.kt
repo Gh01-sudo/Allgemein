@@ -45,16 +45,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import kotlin.math.abs
+import androidx.compose.foundation.background
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun SetupScreen(vm: LabViewModel) {
     val st by vm.setup.collectAsState()
     val run by vm.run.collectAsState()
-    val stock by vm.stockRun.collectAsState()
     val busy by vm.busy.collectAsState()
-    val rec by vm.recommendation.collectAsState()
     val recBusy by vm.recBusy.collectAsState()
     val sim = remember(st) { Physics.staticState(st) }
     val stockSt = remember(st) { st.toStockKeepLoad() }
@@ -67,46 +65,31 @@ fun SetupScreen(vm: LabViewModel) {
     val state = remember(sim) { SceneState.fromSim(sim) }
 
     LazyColumn(Modifier.fillMaxWidth()) {
-        item {
+        stickyHeader(key = "changebar") {
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
-            SectionCard("Ergebnis") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ScoreGauge(run?.overall, stock?.overall, Modifier.padding(end = 8.dp))
-                    Column(Modifier.weight(1f)) {
-                        SagBar("Durchhang vorn", run?.sags?.sagF, st.profile.sagWinF, 60.0)
-                        SagBar("Durchhang hinten", run?.sags?.sagR, st.profile.sagWinR, 60.0)
-                    }
-                }
-                Row(Modifier.fillMaxWidth()) {
-                    KeyValue("Lenkkopf", "${fmt(pose.rakeDeg, 2)}°", Modifier.weight(1f), sub = "Serie ${fmt(stockPose.rakeDeg, 2)}°")
-                    KeyValue("Nachlauf", "${fmt(pose.trailMm, 1)} mm", Modifier.weight(1f), sub = "Serie ${fmt(stockPose.trailMm, 1)}")
-                    KeyValue("Radstand", "${fmt(pose.wheelbaseMm, 0)} mm", Modifier.weight(1f), sub = "Serie ${fmt(stockPose.wheelbaseMm, 0)}")
-                }
-                BodyText("Geometrie im Stand mit Fahrer. Werksangabe ohne Fahrer: 23,75° · 98 mm · 1415 mm. Sitzhöhe mit Fahrer ${fmt(pose.seatMm, 0)} mm.")
-                Spacer(Modifier.height(10.dp))
-                Text("Einsatzprofil", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (p in Profile.entries) FilterChip(selected = st.profile == p, onClick = { vm.setProfile(p) }, label = { Text(p.label) })
-                }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.loadStock() }, modifier = Modifier.weight(1f)) { Text("Serie laden") }
-                    Button(onClick = { vm.requestRecommendation() }, enabled = !recBusy, modifier = Modifier.weight(1f)) { Text(if (recBusy) "Rechne…" else "Empfehlung anzeigen") }
-                }
-            }
+            ChangeBar(vm)
         }
         item {
-            SectionCard("Dein Motorrad im Stand") {
+            SectionCard("Dein Motorrad im Stand", help = "geometry", trailing = {
+                Text("Index ${run?.overall?.let { fmt(it, 0) } ?: "…"}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.helpClick("index") { vm.tab.value = de.k7labor.fahrwerk.Tab.COCKPIT })
+            }) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                     SegmentedButton(selected = !technical, onClick = { technical = false }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Außen") }
                     SegmentedButton(selected = technical, onClick = { technical = true }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Technik") }
                 }
                 BikeScene(
                     sim.veh, state, state, { 0.0 }, 1.0, stockSim.veh to SceneState.fromSim(stockSim), technical, selected,
-                    { selName = it?.name }, onScrub = null, exaggerated = false, height = 270.dp, showHeader = false
+                    { selName = it?.name }, onScrub = null, exaggerated = false, height = 270.dp, showHeader = false,
+                    scene = de.k7labor.fahrwerk.ui.bike.Scene.GARAGE
                 )
                 SceneHint("Bauteil oder weißen Einsteller antippen · zwei Finger = Zoom · gestrichelt = Serie")
                 Spacer(Modifier.height(6.dp))
                 PartChips(selected) { selName = it?.name }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SagChip("Durchhang v", run?.sags?.sagF, st.profile.sagWinF, Modifier.weight(1f))
+                    SagChip("Durchhang h", run?.sags?.sagR, st.profile.sagWinR, Modifier.weight(1f))
+                }
             }
         }
         if (selected != null) item {
@@ -117,38 +100,34 @@ fun SetupScreen(vm: LabViewModel) {
                 val items = Controls.all.filter { it.group == g }
                 val nChanged = items.count { !it.isLoad && st.isChanged(it.key) }
                 val tag = if (g == Group.LOAD) "${fmt(st.rider + st.passenger + st.luggage, 0)} kg Zuladung" else if (nChanged == 0) "Serie" else "$nChanged geändert"
-                CollapsibleCard(g.title, tag, initiallyOpen = g != Group.SPRING) {
-                    if (g == Group.FORK || g == Group.SHOCK) BodyText("Klicks und Umdrehungen zählst du immer ab „ganz zu“ (im Uhrzeigersinn bis Anschlag, nicht mit Gewalt). Werte mit „unsicher“ sind Serienwerte, bei denen sich die Quellen widersprechen.")
+                val help = when (g) { Group.LOAD -> "c:rider"; Group.FORK, Group.SHOCK -> "clicks"; Group.TYRE -> "tyrephysics"; Group.SPRING -> "spring" }
+                CollapsibleCard(g.title, tag, initiallyOpen = g != Group.SPRING, help = help) {
+                    if (g == Group.FORK || g == Group.SHOCK) BodyText("Klicks und Umdrehungen zählst du immer ab „ganz zu“ (im Uhrzeigersinn bis Anschlag, nicht mit Gewalt). Werte mit „unsicher“ sind Serienwerte, bei denen sich die Quellen widersprechen. ⓘ erklärt jeden Einsteller.")
                     if (g == Group.SPRING) BodyText("Nur zum Ausprobieren: andere Federn kosten Geld und Werkstattzeit. Vor dem Kauf Durchhang messen.")
                     for (c in items) ControlRow(c, st[c.key], c.key in Content.UNSURE_STOCK, { vm.set(c.key, it) }, { vm.step(c.key, it) })
                 }
             }
         }
         item {
-            val r = run
-            SectionCard("Prüfprotokoll") {
-                if (r == null) BodyText("Rechnet…") else for (n in Physics.insights(st, r)) NoteCard(n)
-                BodyText("Alle Ergebnisse sind Modellrechnungen mit gekennzeichneten Annahmen (Register „Daten“). Änderungen am echten Motorrad immer in kleinen Schritten und mit Probefahrt prüfen.")
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.requestRecommendation() }, enabled = !recBusy, modifier = Modifier.weight(1f)) { Text(if (recBusy) "Rechne…" else "Empfehlung", maxLines = 1, softWrap = false) }
+                OutlinedButton(onClick = { vm.loadStock() }, modifier = Modifier.weight(1f)) { Text("Serie laden", maxLines = 1, softWrap = false) }
             }
             Spacer(Modifier.height(24.dp))
         }
     }
+    RecommendationDialog(vm)
+}
 
-    rec?.let { r ->
-        val diffs = Controls.all.filter { !it.isLoad && abs(r.setup[it.key] - st[it.key]) > 1e-9 }
-        AlertDialog(
-            onDismissRequest = { vm.dismissRecommendation() },
-            title = { Text("Empfehlung für „${st.profile.label}“") },
-            text = {
-                LazyColumn {
-                    if (diffs.isEmpty()) item { BodyText("Dein Setup entspricht bereits der Empfehlung.") }
-                    items(diffs) { c -> TableRow(listOf(c.label, "${fmt(st[c.key], c.decimals)} → ${fmt(r.setup[c.key], c.decimals)} ${c.unit}"), weights = listOf(1.4f, 1f)) }
-                    items(r.notes) { NoteCard(it) }
-                    item { BodyText("Vorspannung wird mit dem vollen Modell auf den Ziel-Durchhang gerechnet. Dämpfung: Profil-Versatz und Gewichtskorrektur gegenüber Serie.") }
-                }
-            },
-            confirmButton = { Button(onClick = { vm.applyRecommendation() }, enabled = diffs.isNotEmpty()) { Text("Übernehmen") } },
-            dismissButton = { TextButton(onClick = { vm.dismissRecommendation() }) { Text("Abbrechen") } }
-        )
+@Composable
+private fun SagChip(label: String, v: Double?, win: Pair<Double, Double>, modifier: Modifier) {
+    val lab = LocalLabColors.current
+    val ok = v != null && Physics.inSagWindow(v, win)
+    Row(
+        modifier.background(lab.tile, androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).helpClick("sag").padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(v?.let { "${fmt(it, 0)} mm" } ?: "…", style = MaterialTheme.typography.titleMedium, color = if (ok) lab.good else lab.warn)
     }
 }

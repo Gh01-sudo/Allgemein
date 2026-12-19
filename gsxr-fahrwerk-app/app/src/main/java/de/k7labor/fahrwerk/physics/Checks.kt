@@ -92,7 +92,7 @@ object Checks {
             "Literatur für Supersportler: Pendeln 2–3 Hz, Lenkerschlagen 7–10 Hz (Sharp, Cossalter)"
         )
         val b250 = at(stabFree, 250.0, true); val b250d = at(stab, 250.0, true)
-        out += Check("Lenkerschlagen ohne Lenkungsdämpfer bei 250 km/h", b250?.let { "Dämpfung ${fmt(it.damping * 100, 1)} %" } ?: "–", b250 != null && b250d != null && b250.damping < b250d.damping, "Der Dämpfer muss Reserve bringen; im steifen Modell schaukelt es ohne ihn bei hohem Tempo auf")
+        out += Check("Lenkerschlagen ohne Lenkungsdämpfer bei 250 km/h", b250?.let { "Dämpfung ${fmt(it.damping * 100, 1)} %" } ?: "–", b250 != null && b250d != null && b250.damping < b250d.damping, "Der Dämpfer muss Reserve bringen; ohne ihn ist das Lenkerschlagen bei hohem Tempo nur schwach gedämpft")
         val corner = runScenario(ScenarioId.CORNER, Setup.STOCK, 100.0, Physics.calibration)
         val target = corner.veh.leanTarget
         out += Check("Kurve 100 km/h: Schräglage erreicht", "${fmt(corner.veh.maxLean, 1)}° (Ziel ${fmt(target, 1)}°), Haftung bis ${fmt(corner.veh.latUseMax * 100, 0)} %", !corner.veh.crash && abs(corner.veh.maxLean - target) < 6, "Gleichgewicht in der Kurve: tan(Schräglage) ≈ Querbeschleunigung / g")

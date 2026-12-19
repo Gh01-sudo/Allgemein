@@ -20,6 +20,8 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import de.k7labor.fahrwerk.LabViewModel
 import de.k7labor.fahrwerk.physics.Physics
 import de.k7labor.fahrwerk.physics.ScenarioId
+import de.k7labor.fahrwerk.physics.ScenarioSpec
 import de.k7labor.fahrwerk.physics.ScenarioResult
 import de.k7labor.fahrwerk.physics.Telemetry
 import de.k7labor.fahrwerk.physics.Vehicle
@@ -80,39 +83,62 @@ fun LoggerRig(vm: LabViewModel) {
     val lab = LocalLabColors.current
     var refPick by rememberSaveable { mutableStateOf("stock") }
     // gelöschtes Vergleichs-Setup: zurück auf Serie
-    val refId = if (refPick != "stock" && lib.none { it.id == refPick }) "stock" else refPick
+    val refId = if (refPick != "stock" && refPick != "prev" && lib.none { it.id == refPick }) "stock" else refPick
     var tCur by remember { mutableFloatStateOf(0.5f) }
 
-    val res = run?.results?.get(scen)
+    val extra by vm.extra.collectAsState()
+    val extraBusy by vm.extraBusy.collectAsState()
+    val scenParams by vm.scenParams.collectAsState()
+    val draft by vm.draft.collectAsState()
+    val main = remember(scen, scenParams) { vm.inMainRun(scen) }
+    val ex = extra?.takeIf { it.first.id == scen }
+    DisposableEffect(Unit) { vm.rigActive.value = true; onDispose { vm.rigActive.value = false } }
+    val res = if (main) run?.results?.get(scen) else ex?.first
+    val stockRes = if (main) stock?.results?.get(scen) else ex?.second
+    // „Vorher“: zuletzt gezeigtes Ergebnis dieser Situation, sobald nach dem Öffnen etwas verstellt wurde
+    var prevRes by remember(scen) { mutableStateOf<ScenarioResult?>(null) }
+    var lastRes by remember(scen) { mutableStateOf<ScenarioResult?>(null) }
+    LaunchedEffect(res) {
+        val r = res ?: return@LaunchedEffect
+        if (lastRes != null && lastRes !== r) prevRes = lastRes
+        lastRes = r
+    }
     val runSt = run?.setup ?: st
     val veh = remember(runSt) { Vehicle(runSt, Physics.calibration) }
     // Vergleich: Serie kommt aus dem laufenden Rechenlauf, ein gespeichertes Setup wird hier für diese Situation gerechnet
-    val refSetup = remember(refId, runSt, lib) { if (refId == "stock") stock?.setup ?: runSt.toStockKeepLoad() else vm.resolve(refId, runSt, lib) }
-    val refRes by produceState<ScenarioResult?>(null, refId, scen, refSetup, speed, stock) {
-        if (refId == "stock") value = stock?.results?.get(scen)
-        else {
-            value = null
-            val s = refSetup ?: return@produceState
-            value = withContext(Dispatchers.Default) { runScenario(scen, s, speed, Physics.calibration) }
+    val refSetup = remember(refId, runSt, lib, prevRes) {
+        when (refId) {
+            "stock" -> stock?.setup ?: runSt.toStockKeepLoad()
+            "prev" -> runSt
+            else -> vm.resolve(refId, runSt, lib)
         }
     }
+    val spec = remember(scen, scenParams, draft) { ScenarioSpec(scen, vm.paramsOf(scen), if (scen == ScenarioId.CUSTOM) draft else null) }
+    val libRes by produceState<ScenarioResult?>(null, refId, spec, refSetup, speed) {
+        value = null
+        if (refId == "stock" || refId == "prev") return@produceState
+        val s = refSetup ?: return@produceState
+        value = withContext(Dispatchers.Default) { runScenario(spec, s, speed, Physics.calibration) }
+    }
+    val refRes = when (refId) { "stock" -> stockRes; "prev" -> prevRes; else -> libRes }
     val refVeh = remember(refSetup) { refSetup?.let { Vehicle(it, Physics.calibration) } }
-    val refName = if (refId == "stock") "Serie" else lib.firstOrNull { it.id == refId }?.name ?: "Vergleich"
+    val refName = if (refId == "stock") "Serie" else if (refId == "prev") "Vorher" else lib.firstOrNull { it.id == refId }?.name ?: "Vergleich"
 
     LazyColumn(Modifier.fillMaxWidth()) {
         item {
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            SectionCard("Datenlogger") {
+            if (busy || extraBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            SectionCard("Datenlogger", help = "v:logger") {
                 BodyText("Alle Kanäle der Fahrt untereinander mit einem gemeinsamen Cursor, wie bei der Auswertung eines echten Datenloggers. Antippen oder waagrecht wischen setzt den Cursor.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (id in ScenarioId.entries) FilterChip(selected = scen == id, onClick = { vm.scenario.value = id }, label = { Text(id.short) })
-                }
+                ScenarioPicker(scen) { vm.scenario.value = it }
                 Text("Vergleich mit", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = refId == "prev", onClick = { refPick = "prev" }, enabled = prevRes != null, label = { Text("Vorher") })
                     FilterChip(selected = refId == "stock", onClick = { refPick = "stock" }, label = { Text("Serie") })
                     for (e in lib) FilterChip(selected = refId == e.id, onClick = { refPick = e.id }, label = { Text(e.name, maxLines = 1) })
                 }
-                if (lib.isEmpty()) BodyText("Gespeicherte Setups (Register „Setups“) erscheinen hier als weitere Vergleiche. Beladung und Profil kommen immer vom aktuellen Setup.")
+                if (prevRes == null) BodyText("„Vorher“ erscheint, sobald du nach dem Öffnen etwas verstellst.")
+                BodyText("Regler und Streckenbaukasten der Situation stehen im Register „Fahrt“.")
+                if (lib.isEmpty()) BodyText("Gespeicherte Setups (Mehr → Setups) erscheinen hier als weitere Vergleiche. Beladung und Profil kommen immer vom aktuellen Setup.")
             }
         }
         if (res == null) {
@@ -132,14 +158,17 @@ fun LoggerRig(vm: LabViewModel) {
             if (b != null && rT != null) list += Series(refName, rT, DoubleArray(rn) { b[it] * k }, refCol, dashed = true)
             return Lane(label, unit, d, list)
         }
-        val lateral = scen == ScenarioId.CORNER || scen == ScenarioId.PULSE
+        val lateral = res.lateral
         val latLanes = if (!lateral) emptyList() else listOf(
             lane("Schräglage", "°", 1, tr.lean, rt?.lean, lab.extra),
             lane("Lenkwinkel", "°", 2, tr.steer, rt?.steer, lab.front),
             lane("Lenkmoment Fahrer", "Nm", 1, tr.steerTq, rt?.steerTq, lab.rear),
             lane("Giergeschwindigkeit", "°/s", 1, tr.yawRate, rt?.yawRate, lab.extra),
             lane("Haftungsausnutzung vorn", "%", 0, tr.useF, rt?.useF, lab.front, 100.0),
-            lane("Haftungsausnutzung hinten", "%", 0, tr.useR, rt?.useR, lab.rear, 100.0)
+            lane("Haftungsausnutzung hinten", "%", 0, tr.useR, rt?.useR, lab.rear, 100.0),
+            lane("Rahmenverwindung", "°", 3, tr.twist, rt?.twist, lab.front),
+            lane("Oberkörper", "°", 1, tr.torso, rt?.torso, lab.extra),
+            lane("Gesäß seitlich", "cm", 1, tr.hip, rt?.hip, lab.rear, 100.0)
         )
         val lanes = latLanes + listOf(
             lane("Gabelweg", "mm", 1, tr.sF, rt?.sF, lab.front),
@@ -153,6 +182,12 @@ fun LoggerRig(vm: LabViewModel) {
             lane("Schlupf hinten", "%", 1, tr.slipR, rt?.slipR, lab.rear, 100.0),
             lane("Reifen vorn", "°C", 1, tr.tempF, rt?.tempF, lab.front),
             lane("Reifen hinten", "°C", 1, tr.tempR, rt?.tempR, lab.rear),
+            lane("Öl Gabel", "°C", 1, tr.oilF, rt?.oilF, lab.front),
+            lane("Öl Federbein", "°C", 1, tr.oilR, rt?.oilR, lab.rear),
+            lane("Gabelbiegung", "mm", 1, tr.bend, rt?.bend, lab.front),
+            lane("Gas", "%", 0, tr.throttle, rt?.throttle, lab.rear, 100.0),
+            lane("Bremse (Vorgabe)", "%g", 0, tr.brakeG, rt?.brakeG, lab.front, 100.0),
+            lane("Geduckt", "%", 0, tr.tuck, rt?.tuck, lab.extra, 100.0),
             lane("Nickwinkel", "°", 2, tr.pitch, rt?.pitch, lab.extra),
             lane("Tempo", "km/h", 0, tr.speed, rt?.speed, lab.extra)
         )

@@ -10,6 +10,13 @@ import de.k7labor.fahrwerk.data.SagInput
 import de.k7labor.fahrwerk.data.SavedSetup
 import de.k7labor.fahrwerk.data.SetupCodec
 import de.k7labor.fahrwerk.data.Store
+import de.k7labor.fahrwerk.data.ThemeMode
+import de.k7labor.fahrwerk.physics.Course
+import de.k7labor.fahrwerk.physics.ScenarioResult
+import de.k7labor.fahrwerk.physics.ScenarioSpec
+import de.k7labor.fahrwerk.physics.isDefaultParams
+import de.k7labor.fahrwerk.physics.runScenario
+import de.k7labor.fahrwerk.physics.scenarioParam
 import de.k7labor.fahrwerk.physics.Checks
 import de.k7labor.fahrwerk.physics.Controls
 import de.k7labor.fahrwerk.physics.Frf
@@ -24,6 +31,7 @@ import de.k7labor.fahrwerk.physics.Stability
 import de.k7labor.fahrwerk.physics.StabilityAnalysis
 import de.k7labor.fahrwerk.physics.fmt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,9 +49,20 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
 
-enum class Tab(val title: String, val glyph: String) {
-    SETUP("Setup", "⚙"), RIG("Prüfstand", "📈"), WORKSHOP("Werkstatt", "🔧"), LIBRARY("Setups", "💾"), DATA("Daten", "📋")
+/** Hauptregister (1.7): Cockpit, Einstellen, Prüfstand, Werkstatt, Mehr. */
+enum class Tab(val title: String) {
+    COCKPIT("Cockpit"), SETUP("Einstellen"), RIG("Prüfstand"), WORKSHOP("Werkstatt"), MORE("Mehr")
 }
+
+/** Unterseiten von „Mehr“. */
+enum class MoreTab(val title: String) { LIBRARY("Setups"), GLOSSARY("Glossar"), DATA("Daten") }
+
+/**
+ * Zuerst gerechnete Situation (1.9): Der Prüfstand zeigt sie, sobald sie fertig ist, noch bevor alle anderen
+ * Situationen durch sind. [setup] und [speedKmh] gehören genau zu diesem Ergebnis, [stock] ist dieselbe Situation
+ * mit Serie bei derselben Beladung und demselben Tempo (sonst zeigte „Serie“ bis zum Gesamtergebnis den alten Stand).
+ */
+data class FocusRun(val res: ScenarioResult, val setup: Setup, val speedKmh: Double, val stock: ScenarioResult? = null)
 
 /** Ein Vergleichspartner: „Aktuell“, „Serie“ oder ein gespeichertes Setup (stabile ID, Review-Punkt 11). */
 data class CmpRef(val id: String, val name: String)
@@ -78,8 +97,131 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
     val calm = _calm.asStateFlow()
     fun setCalm(v: Boolean) { _calm.value = v; store.saveCalm(v) }
 
-    val tab = MutableStateFlow(Tab.SETUP)
+    val tab = MutableStateFlow(Tab.COCKPIT)
+    val moreTab = MutableStateFlow(MoreTab.LIBRARY)
     val scenario = MutableStateFlow(ScenarioId.BUMP)
+
+    // --- Darstellung und Hilfe (1.7) ---
+    private val _theme = MutableStateFlow(store.loadTheme())
+    val theme = _theme.asStateFlow()
+    fun setTheme(t: ThemeMode) { _theme.value = t; store.saveTheme(t) }
+    /** Schaltet Wie Handy → Hell → Dunkel → Wie Handy. */
+    fun cycleTheme() = setTheme(ThemeMode.entries[(_theme.value.ordinal + 1) % ThemeMode.entries.size])
+
+    private val _helpTipSeen = MutableStateFlow(store.helpTipSeen)
+    val helpTipSeen = _helpTipSeen.asStateFlow()
+    fun dismissHelpTip() { _helpTipSeen.value = true; store.helpTipSeen = true }
+
+    /** Offene Erklärung (Schlüssel) oder null. */
+    val helpKey = MutableStateFlow<String?>(null)
+    /** Eintrag, der im Glossar aufgeklappt werden soll. */
+    val glossaryFocus = MutableStateFlow<String?>(null)
+    fun openGlossary(key: String? = null) { helpKey.value = null; glossaryFocus.value = key; moreTab.value = MoreTab.GLOSSARY; tab.value = Tab.MORE }
+
+    // --- Letzte Änderung (1.6): Ergebnis vorher, Liste der Änderungen, Rückgängig ---
+    private val _prevRun = MutableStateFlow<RunAll?>(null)
+    val prevRun = _prevRun.asStateFlow()
+    private val _changes = MutableStateFlow<List<String>>(emptyList())
+    val changes = _changes.asStateFlow()
+
+    /**
+     * Zählt Bedienvorgänge (1.9). Alles, was in kurzem Abstand verstellt wird (Regler ziehen, mehrmals „+“),
+     * ist ein Vorgang. „Vorher“ ist der Stand vor dem ganzen Vorgang, nicht das letzte Zwischenergebnis beim Ziehen.
+     */
+    private val _editEpoch = MutableStateFlow(0)
+    val editEpoch = _editEpoch.asStateFlow()
+    private var lastEditAt = Long.MIN_VALUE / 2
+    private var lastEditKind = EDIT_SETUP
+    /** Pause, ab der ein neuer Bedienvorgang beginnt (ms); Tests mit langsamer Rechnung setzen sie höher. */
+    internal var gestureGapMs = GESTURE_GAP_MS
+
+    /**
+     * kind: [EDIT_SETUP] Einsteller, Profil, Tempo; [EDIT_SCENARIO] Regler und Strecke der Fahrsituation;
+     * [EDIT_SINGLE] Rückgängig, Laden, Übernehmen: immer ein eigener Vorgang. Wechselt die Art, beginnt ebenfalls
+     * ein neuer Vorgang, damit „Vorher“ nie zugleich ein anderes Setup und andere Prüfbedingungen hat.
+     */
+    private fun markEdit(kind: Int = EDIT_SETUP) {
+        val now = System.nanoTime() / 1_000_000
+        if (kind == EDIT_SINGLE || kind != lastEditKind || now - lastEditAt > gestureGapMs) _editEpoch.value++
+        lastEditAt = now
+        lastEditKind = kind
+    }
+    /** Vorgang, zu dem das zuletzt gezeigte Gesamtergebnis gehört. */
+    private var runEpoch = 0
+
+    /** Zuerst gerechnete Situation des laufenden Durchgangs, null sobald das Gesamtergebnis da ist. */
+    private val _focus = MutableStateFlow<FocusRun?>(null)
+    val focus = _focus.asStateFlow()
+
+    /** Stand vor der letzten Änderung wiederherstellen (Setup und Tempo). */
+    fun undo() {
+        val p = _prevRun.value ?: return
+        // Immer ein eigener Vorgang: sonst bliebe „Vorher“ der Stand vor dem Ziehen, die Leiste verschwände
+        // und der Stand vor dem Rückgängig wäre nicht mehr erreichbar
+        markEdit(EDIT_SINGLE)
+        _speed.value = p.speedKmh; store.speed = p.speedKmh
+        update(p.setup, mark = false)
+        toast("Letzte Änderung rückgängig gemacht")
+    }
+
+    private fun describeChanges(a: RunAll, b: RunAll): List<String> {
+        val out = ArrayList<String>()
+        if (a.setup.profile != b.setup.profile) out += "Profil ${a.setup.profile.label} → ${b.setup.profile.label}"
+        for (c in Controls.all) {
+            val x = a.setup[c.key]; val y = b.setup[c.key]
+            if (abs(x - y) > 1e-9) out += "${c.label} ${fmt(x, c.decimals)} → ${fmt(y, c.decimals)} ${c.unit}".trim()
+        }
+        if (a.speedKmh != b.speedKmh) out += "Tempo ${fmt(a.speedKmh, 0)} → ${fmt(b.speedKmh, 0)} km/h"
+        return out
+    }
+
+    // --- Fahrsituationen mit eigenen Reglern und Strecken (1.5) ---
+    private val _scenParams = MutableStateFlow(store.loadScenarioParams())
+    val scenParams = _scenParams.asStateFlow()
+    fun paramsOf(id: ScenarioId): Map<String, Double> = _scenParams.value[id] ?: emptyMap()
+    fun setParam(id: ScenarioId, key: String, v: Double) {
+        val d = id.params.firstOrNull { it.key == key } ?: return
+        val x = d.sanitize(v)
+        // Andere Prüfbedingungen sind ein eigener Vorgang: „Vorher“ im Prüfstand wird der Stand davor (1.9)
+        if (scenarioParam(id, paramsOf(id), key) != x) markEdit(EDIT_SCENARIO)
+        _scenParams.update { it + (id to ((it[id] ?: emptyMap()) + (key to x))) }
+        store.saveScenarioParams(_scenParams.value)
+    }
+    fun resetParams(id: ScenarioId) {
+        if (!_scenParams.value[id].isNullOrEmpty()) markEdit(EDIT_SCENARIO)
+        _scenParams.update { it - id }; store.saveScenarioParams(_scenParams.value)
+    }
+
+    private val _courses = MutableStateFlow(store.loadCourses())
+    val courses = _courses.asStateFlow()
+    private val _draft = MutableStateFlow(store.loadDraftCourse())
+    val draft = _draft.asStateFlow()
+    fun setDraft(c: Course) {
+        if (c != _draft.value) markEdit(EDIT_SCENARIO)
+        _draft.value = c; store.saveDraftCourse(c)
+    }
+    fun saveCourse(name: String) {
+        val n = name.trim().ifBlank { _draft.value.name }.take(40)
+        val c = _draft.value.copy(name = n)
+        setDraft(c)
+        if (_courses.value.size >= Store.MAX_COURSES && _courses.value.none { it.name == n }) { toast("Höchstens ${Store.MAX_COURSES} Strecken: erst eine löschen"); return }
+        _courses.update { l -> l.filterNot { it.name == n } + c }
+        store.saveCourses(_courses.value)
+        toast("Strecke „$n“ gespeichert")
+    }
+    fun loadCourse(c: Course) { setDraft(c); toast("Strecke „${c.name}“ geladen") }
+    fun deleteCourse(c: Course) { _courses.update { l -> l.filterNot { it.name == c.name } }; store.saveCourses(_courses.value); toast("Strecke „${c.name}“ gelöscht") }
+
+    /** Ergebnis der gewählten Situation, wenn sie nicht zum Standardlauf gehört (eigene Werte, weitere Situationen). */
+    private val _extra = MutableStateFlow<Pair<ScenarioResult, ScenarioResult>?>(null)
+    val extra = _extra.asStateFlow()
+    private val _extraBusy = MutableStateFlow(false)
+    val extraBusy = _extraBusy.asStateFlow()
+    /** Die Prüfstand-Ansicht ist offen: nur dann weitere Situationen rechnen. */
+    val rigActive = MutableStateFlow(false)
+
+    /** Wird die Situation mit Standardwerten im Gesamtlauf gerechnet? */
+    fun inMainRun(id: ScenarioId): Boolean = id.classic && isDefaultParams(id, paramsOf(id))
 
     // Rüttelprüfstand: nur rechnen, wenn er offen ist
     val shakeMode = MutableStateFlow(ShakeMode.FRONT)
@@ -115,24 +257,76 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
 
     private var stockKey: String? = null
 
+    /** Serien-Ergebnisse der weiteren Situationen (Situation + Regler + Serie mit Beladung + Tempo), zuletzt benutzte zuerst behalten. */
+    private val stockExtra = LinkedHashMap<Triple<ScenarioSpec, String, Double>, ScenarioResult>(16, 0.75f, true)
+
+    /**
+     * Ablegen und Speicher begrenzen: höchstens 12 Einträge und [STOCK_CACHE_SAMPLES] Messpunkte. Eine lange eigene
+     * Strecke (bis 300 s) hat rund 150 000 Messpunkte je Verlauf, etwa 25 MB; zwölf davon brächten das Handy an die
+     * Speichergrenze. Das neueste Ergebnis bleibt immer (es ist ohnehin das gezeigte).
+     */
+    private fun cacheStock(key: Triple<ScenarioSpec, String, Double>, r: ScenarioResult) = synchronized(stockExtra) {
+        stockExtra[key] = r
+        var total = stockExtra.values.sumOf { it.trace.t.size.toLong() }
+        val eldest = stockExtra.values.iterator()   // zuerst die am längsten nicht benutzten
+        while (stockExtra.size > 1 && (stockExtra.size > 12 || total > STOCK_CACHE_SAMPLES)) {
+            total -= eldest.next().trace.t.size
+            eldest.remove()
+        }
+    }
+
     init {
         viewModelScope.launch {
-            combine(_setup, _speed) { s, v -> s to v }.debounce(180).collectLatest { (s, v) ->
+            combine(_setup, _speed) { s, v -> s to v }.debounce(MAIN_DEBOUNCE_MS).collectLatest { (s, v) ->
                 _busy.value = true
                 // currentCoroutineContext(): der Job dieses collectLatest-Durchlaufs. Ein bloßes
                 // coroutineContext würde hier den äußeren launch-Job liefern, der nie abgebrochen wird.
                 val job = currentCoroutineContext()[Job]
                 val cancelled = { job?.isActive == false }
+                val epoch = _editEpoch.value
                 val stockSt = s.toStockKeepLoad()
                 val key = SetupCodec.export(stockSt) + v
+                val stockOld = _stockRun.value?.takeIf { key == stockKey }
+                // 1.9: Ist der Prüfstand offen, die gezeigte Situation zuerst rechnen und sofort zeigen. Haben sich
+                // Beladung oder Tempo geändert, Serie dieser Situation gleichzeitig mitrechnen, damit der Vergleich passt.
+                val fid = scenario.value.takeIf { rigActive.value && inMainRun(it) }
+                val have = HashMap<ScenarioId, ScenarioResult>()
+                val haveStock = HashMap<ScenarioId, ScenarioResult>()
+                if (fid != null) {
+                    val (r, rs) = withContext(Dispatchers.Default) {
+                        val sj = if (stockOld == null && stockSt != s) async { runScenario(fid, stockSt, v, Physics.calibration, cancelled = cancelled) } else null
+                        runScenario(fid, s, v, Physics.calibration, cancelled = cancelled) to sj?.await()
+                    }
+                    if (cancelled()) return@collectLatest
+                    have[fid] = r
+                    if (rs != null) haveStock[fid] = rs
+                    _focus.value = FocusRun(r, s, v, rs ?: stockOld?.results?.get(fid) ?: r.takeIf { stockSt == s })
+                }
                 val res = withContext(Dispatchers.Default) {
-                    val stock = if (key != stockKey || _stockRun.value == null) Physics.runAll(stockSt, v, cancelled = cancelled) else _stockRun.value!!
-                    val cur = if (stockSt == s) stock else Physics.runAll(s, v, cancelled = cancelled)
-                    stock to cur
+                    if (stockSt == s) {
+                        val st = stockOld ?: Physics.runAllParallel(s, v, have = have, cancelled = cancelled)
+                        st to st
+                    } else {
+                        val stock = async { stockOld ?: Physics.runAllParallel(stockSt, v, have = haveStock, cancelled = cancelled) }
+                        val cur = Physics.runAllParallel(s, v, have = have, cancelled = cancelled)
+                        stock.await() to cur
+                    }
                 }
                 if (cancelled()) return@collectLatest
-                if (res.first.results.size == ScenarioId.entries.size) { _stockRun.value = res.first; stockKey = key }
-                if (res.second.results.size == ScenarioId.entries.size) _run.value = res.second
+                if (res.first.results.size == ScenarioId.CLASSIC.size) { _stockRun.value = res.first; stockKey = key }
+                if (res.second.results.size == ScenarioId.CLASSIC.size) {
+                    val old = _run.value
+                    if (old != null && (old.setup != res.second.setup || old.speedKmh != res.second.speedKmh)) {
+                        // Neuer Bedienvorgang: das bisher gezeigte Ergebnis wird „Vorher“. Im selben Vorgang bleibt „Vorher“ stehen.
+                        if (epoch != runEpoch || _prevRun.value == null) _prevRun.value = old
+                        _changes.value = describeChanges(_prevRun.value ?: old, res.second)
+                        // Nur ein Ergebnis mit echter Änderung gehört zum Vorgang. Ein Lauf ohne Änderung („+“ und gleich
+                        // wieder „−“) darf den Vorgang nicht belegen, sonst bliebe „Vorher“ beim vorigen Vorgang stehen.
+                        runEpoch = epoch
+                    }
+                    _run.value = res.second
+                }
+                _focus.value = null
                 _busy.value = false
             }
         }
@@ -176,6 +370,32 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch {
+            combine(_setup, _speed, scenario, _scenParams, _draft, rigActive) { a -> a }.debounce(EXTRA_DEBOUNCE_MS).collectLatest { a ->
+                val s = a[0] as Setup; val v = a[1] as Double; val id = a[2] as ScenarioId
+                val active = a[5] as Boolean
+                if (!active || inMainRun(id)) { _extra.value = null; _extraBusy.value = false; return@collectLatest }
+                _extraBusy.value = true
+                val job = currentCoroutineContext()[Job]
+                val cancelled = { job?.isActive == false }
+                val spec = ScenarioSpec(id, paramsOf(id), if (id == ScenarioId.CUSTOM) _draft.value else null)
+                // Serie hängt nur von Beladung, Profil, Tempo und Situation ab: beim Verstellen eines Einstellers
+                // ist sie schon gerechnet (1.9). Sonst Serie und Jetzt gleichzeitig auf zwei Kernen.
+                val stockSt = s.toStockKeepLoad()
+                val sKey = Triple(spec, SetupCodec.export(stockSt), v)
+                val r = withContext(Dispatchers.Default) {
+                    // Zugriff sortiert die Liste um (zuletzt benutzt): nur gesperrt lesen
+                    val cached = synchronized(stockExtra) { stockExtra[sKey] }
+                    val stock = if (cached != null) null else async { runScenario(spec, stockSt, v, Physics.calibration, cancelled) }
+                    val cur = runScenario(spec, s, v, Physics.calibration, cancelled)
+                    cur to (cached ?: stock!!.await())
+                }
+                if (!cancelled()) {
+                    cacheStock(sKey, r.second)
+                    _extra.value = r; _extraBusy.value = false
+                }
+            }
+        }
+        viewModelScope.launch {
             _checks.value = withContext(Dispatchers.Default) { Checks.run() }
         }
     }
@@ -189,7 +409,9 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun update(s: Setup) {
+    /** kind wie bei [markEdit]: Laden und Übernehmen ([EDIT_SINGLE]) verschmelzen nicht mit einem laufenden Ziehen. */
+    private fun update(s: Setup, mark: Boolean = true, kind: Int = EDIT_SETUP) {
+        if (mark && s != _setup.value) markEdit(kind)
         _setup.value = s
         store.saveSetup(s)
         _recommendation.value = null
@@ -204,9 +426,13 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setProfile(p: Profile) = update(_setup.value.copy(profile = p))
 
-    fun setSpeed(v: Double) { val x = (Math.round(v / 10) * 10.0).coerceIn(30.0, 250.0); _speed.value = x; store.speed = x }
+    fun setSpeed(v: Double) {
+        val x = (Math.round(v / 10) * 10.0).coerceIn(30.0, 250.0)
+        if (x != _speed.value) markEdit()
+        _speed.value = x; store.speed = x
+    }
 
-    fun loadStock() { update(_setup.value.toStockKeepLoad()); toast("Serieneinstellung geladen (Beladung und Profil bleiben)") }
+    fun loadStock() { update(_setup.value.toStockKeepLoad(), kind = EDIT_SINGLE); toast("Serieneinstellung geladen (Beladung und Profil bleiben)") }
 
     fun requestRecommendation() {
         if (_recBusy.value) return
@@ -230,7 +456,7 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
 
     fun applyRecommendation() {
         val r = _recommendation.value ?: return
-        update(r.setup)
+        update(r.setup, kind = EDIT_SINGLE)
         toast("Empfehlung übernommen. Mit Serie vergleichen und vorsichtig probefahren.")
     }
 
@@ -243,7 +469,7 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
             toast("${a.label}: geht nicht, „${c.label}“ steht schon bei ${fmt(before, c.decimals)} ${c.unit} (Grenze).")
             return
         }
-        update(_setup.value.with(a.key, after))
+        update(_setup.value.with(a.key, after), kind = EDIT_SINGLE)
         val partial = abs(after - before - a.delta) > 1e-9
         toast("${a.label}: jetzt ${fmt(after, c.decimals)} ${c.unit}${if (partial) " (nur bis zur Grenze möglich)" else ""}")
     }
@@ -263,7 +489,7 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun applySag(front: Boolean, measured: List<Double>, from: Double, newValue: Double) {
         val key = if (front) "fPre" else "rPre"
-        set(key, newValue)
+        update(_setup.value.with(key, newValue), kind = EDIT_SINGLE)
         _sagApplied.update { it + (front to SagApplied(measured, from, _setup.value[key])) }
         store.saveSagApplied(_sagApplied.value)
         toast("Vorspannung im Modell angepasst")
@@ -280,7 +506,7 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadFromLibrary(id: String) {
         val e = _library.value.firstOrNull { it.id == id } ?: return
-        update(e.setup)
+        update(e.setup, kind = EDIT_SINGLE)
         toast("„${e.name}“ geladen")
     }
 
@@ -299,7 +525,7 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
         val r = SetupCodec.parse(text, _setup.value)
         val s = r.setup
         if (s != null) {
-            update(s)
+            update(s, kind = EDIT_SINGLE)
             if (saveAsNew) {
                 val e = SavedSetup(UUID.randomUUID().toString(), r.name ?: "Import", s, System.currentTimeMillis())
                 _library.update { it + e }
@@ -325,4 +551,18 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toast(m: String) { _messages.tryEmit(m) }
+
+    companion object {
+        /** Pause, ab der ein neuer Bedienvorgang beginnt (ms). */
+        const val GESTURE_GAP_MS = 1500L
+        /** Arten von Bedienung für [markEdit]. */
+        const val EDIT_SETUP = 1
+        const val EDIT_SCENARIO = 2
+        const val EDIT_SINGLE = 3
+        /** Höchstens so viele Messpunkte (alle Verläufe zusammen) im Serien-Speicher der weiteren Situationen, rund 33 MB. */
+        const val STOCK_CACHE_SAMPLES = 200_000L
+        /** Wartezeit nach der letzten Änderung, bevor gerechnet wird (1.8: 180 / 200 ms). */
+        const val MAIN_DEBOUNCE_MS = 60L
+        const val EXTRA_DEBOUNCE_MS = 60L
+    }
 }

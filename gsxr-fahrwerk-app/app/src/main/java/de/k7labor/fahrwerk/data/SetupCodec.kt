@@ -40,6 +40,9 @@ object SetupCodec {
             JSONObject(text.trim())
         } catch (e: JSONException) {
             return ImportResult(null, null, listOf("Kein gültiges Setup: Der Text ist kein JSON."))
+        } catch (e: StackOverflowError) {
+            // org.json liest verschachtelte Werte rekursiv: sehr tief verschachtelter Text darf die App nicht abstürzen lassen
+            return ImportResult(null, null, listOf("Kein gültiges Setup: Der Text ist zu tief verschachtelt."))
         }
         val obj = root.optJSONObject("setup") ?: root
         var out = base

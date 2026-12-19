@@ -1,6 +1,7 @@
 package de.k7labor.fahrwerk.physics
 
 import kotlin.math.abs
+import kotlinx.coroutines.async
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -14,7 +15,7 @@ data class Pose(
     val frontAxle: Pair<Double, Double>, val rearAxle: Pair<Double, Double>, val pivot: Pair<Double, Double>
 )
 
-data class RunAll(val results: Map<ScenarioId, ScenarioResult>, val sags: Sags, val staticScore: Double, val overall: Double, val setup: Setup = Setup.STOCK)
+data class RunAll(val results: Map<ScenarioId, ScenarioResult>, val sags: Sags, val staticScore: Double, val overall: Double, val setup: Setup = Setup.STOCK, val speedKmh: Double = 0.0)
 
 object Physics {
 
@@ -91,17 +92,49 @@ object Physics {
         return (100 - dev(sg.sagF, p.sagWinF) * 6 - dev(sg.sagR, p.sagWinR) * 6).coerceIn(0.0, 100.0)
     }
 
-    fun runAll(st: Setup, speedKmh: Double, ids: List<ScenarioId> = ScenarioId.entries, cancelled: () -> Boolean = { false }): RunAll {
+    fun runAll(st: Setup, speedKmh: Double, ids: List<ScenarioId> = ScenarioId.CLASSIC, cancelled: () -> Boolean = { false }): RunAll {
         val res = LinkedHashMap<ScenarioId, ScenarioResult>()
         for (id in ids) {
             if (cancelled()) break
-            res[id] = runScenario(id, st, speedKmh, calibration)
+            res[id] = runScenario(id, st, speedKmh, calibration, cancelled = cancelled)
         }
+        return assemble(res, st, speedKmh)
+    }
+
+    /**
+     * Wie [runAll], aber die Situationen laufen gleichzeitig auf allen Kernen (1.9). Die Rechnungen sind
+     * voneinander unabhängig (jede baut eigenes Fahrzeug, eigene Sim). [have] enthält schon gerechnete
+     * Ergebnisse zu genau diesem Setup und Tempo (z. B. die zuerst gezeigte Situation); sie werden übernommen.
+     * Reihenfolge der Ergebnisse wie [ids], damit Tabellen und Index gleich bleiben.
+     */
+    suspend fun runAllParallel(
+        st: Setup, speedKmh: Double, ids: List<ScenarioId> = ScenarioId.CLASSIC,
+        have: Map<ScenarioId, ScenarioResult> = emptyMap(), cancelled: () -> Boolean = { false }
+    ): RunAll = kotlinx.coroutines.coroutineScope {
+        // Lange Rechnungen zuerst starten, dann verteilen sich die kurzen auf die frei werdenden Kerne
+        val todo = ids.filter { it !in have }.sortedByDescending { COST[it] ?: 1 }
+        val jobs = todo.associateWith { id ->
+            async(kotlinx.coroutines.Dispatchers.Default) { runScenario(id, st, speedKmh, calibration, cancelled = cancelled) }
+        }
+        val res = LinkedHashMap<ScenarioId, ScenarioResult>()
+        for (id in ids) {
+            val r = have[id] ?: jobs[id]?.await() ?: continue
+            res[id] = r
+        }
+        // Abgebrochen: unvollständige Verläufe nicht als Ergebnis ausgeben
+        if (cancelled()) res.clear()
+        assemble(res, st, speedKmh)
+    }
+
+    /** Ungefähre Rechenzeit je Situation (relativ), gemessen auf dem Rechner: Kurve und Lenkimpuls dauern am längsten. */
+    private val COST = mapOf(ScenarioId.CORNER to 6, ScenarioId.PULSE to 4, ScenarioId.COUNTRY to 2)
+
+    private fun assemble(res: Map<ScenarioId, ScenarioResult>, st: Setup, speedKmh: Double): RunAll {
         val sg = sags(st)
         val ss = staticScore(st, sg)
         val scored = res.values.filter { it.id.scored }
         val dyn = if (scored.isEmpty()) 0.0 else scored.sumOf { it.score } / scored.size
-        return RunAll(res, sg, ss, 0.75 * dyn + 0.25 * ss, st)
+        return RunAll(res, sg, ss, 0.75 * dyn + 0.25 * ss, st, speedKmh)
     }
 
     // ---------------- Empfehlung ----------------

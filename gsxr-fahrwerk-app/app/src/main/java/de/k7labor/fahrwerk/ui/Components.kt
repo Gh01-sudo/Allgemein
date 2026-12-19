@@ -44,12 +44,20 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
-fun SectionCard(title: String? = null, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(Modifier.padding(14.dp)) {
+fun SectionCard(title: String? = null, modifier: Modifier = Modifier, help: String? = null, trailing: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             if (title != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(width = 4.dp, height = 22.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
+                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 10.dp))
+                    if (help != null) InfoButton(help)
+                    Spacer(Modifier.weight(1f))
                     trailing?.invoke()
                 }
                 Spacer(Modifier.size(8.dp))
@@ -60,15 +68,20 @@ fun SectionCard(title: String? = null, modifier: Modifier = Modifier, trailing: 
 }
 
 @Composable
-fun CollapsibleCard(title: String, tag: String, initiallyOpen: Boolean, content: @Composable ColumnScope.() -> Unit) {
+fun CollapsibleCard(title: String, tag: String, initiallyOpen: Boolean, help: String? = null, content: @Composable ColumnScope.() -> Unit) {
     var open by rememberSaveable(title) { mutableStateOf(initiallyOpen) }
-    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (open) "zuklappen" else "aufklappen") { open = !open }.padding(14.dp)
                 .semantics { stateDescription = if (open) "offen" else "zu" },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (help != null) InfoButton(help)
             Pill(tag, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
             Text(if (open) "  ▲" else "  ▼", style = MaterialTheme.typography.labelLarge)
         }
@@ -110,28 +123,36 @@ fun ControlRow(c: Control, value: Double, unsureStock: Boolean, onSet: (Double) 
     val changed = !c.isLoad && abs(value - c.stock) > 1e-9
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(c.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Text(
-                "${fmt(value, c.decimals)} ${c.unit}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-            )
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                Text(c.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false).helpClick("c:" + c.key))
+                InfoButton("c:" + c.key)
+            }
+            Box(
+                Modifier.background(if (changed) MaterialTheme.colorScheme.primaryContainer else lab.tile, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    "${fmt(value, c.decimals)} ${c.unit}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                    color = if (changed) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilledTonalIconButton(onClick = { onStep(-1) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "${c.label} verringern" }) { Text("−") }
-            val steps = ((c.max - c.min) / c.step).roundToInt() - 1
+            // Ohne steps: sonst zeichnet der Regler bei feinem Raster eine Perlenkette aus Punkten.
+            // Auf das Raster des Einstellers rundet onSet (Setup.with → Control.sanitize).
             Slider(
                 value = value.toFloat(),
-                onValueChange = { onSet(it.toDouble()) },
+                onValueChange = { onSet(c.min + Math.round((it - c.min) / c.step) * c.step) },
                 valueRange = c.min.toFloat()..c.max.toFloat(),
-                steps = steps.coerceAtLeast(0),
                 modifier = Modifier.weight(1f).padding(horizontal = 6.dp).semantics { contentDescription = c.label; stateDescription = "${fmt(value, c.decimals)} ${c.unit}" }
             )
             FilledTonalIconButton(onClick = { onStep(1) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "${c.label} erhöhen" }) { Text("+") }
         }
         Row {
-            Text(c.hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(c.hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp))
             if (!c.isLoad) {
                 Text(
                     "Serie ${fmt(c.stock, c.decimals)}" + if (unsureStock) " (unsicher)" else "",
@@ -158,12 +179,12 @@ fun BodyText(t: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun TableRow(cells: List<String>, header: Boolean = false, weights: List<Float> = List(cells.size) { if (it == 0) 2f else 1f }, colors: List<Color?> = List(cells.size) { null }) {
+fun TableRow(cells: List<String>, header: Boolean = false, weights: List<Float> = List(cells.size) { if (it == 0) 2f else 1f }, colors: List<Color?> = List(cells.size) { null }, small: Boolean = false) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         cells.forEachIndexed { i, t ->
             Text(
                 t, modifier = Modifier.weight(weights[i]),
-                style = if (header) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodySmall,
+                style = if (header) MaterialTheme.typography.labelMedium else if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
                 fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
                 color = colors[i] ?: if (header) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
             )
@@ -174,19 +195,26 @@ fun TableRow(cells: List<String>, header: Boolean = false, weights: List<Float> 
 
 /** Halbkreis-Anzeige für den Setup-Index mit Marke für Serie. */
 @Composable
-fun ScoreGauge(value: Double?, stock: Double?, modifier: Modifier = Modifier) {
+fun ScoreGauge(
+    value: Double?, stock: Double?, modifier: Modifier = Modifier,
+    width: androidx.compose.ui.unit.Dp = 118.dp,
+    onHero: Boolean = false
+) {
     val lab = LocalLabColors.current
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val txt = MaterialTheme.colorScheme.onSurface
+    val track = if (onHero) Color.White.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHighest
+    val txt = if (onHero) Color.White else MaterialTheme.colorScheme.onSurface
+    val scale = width.value / 118f
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val v = value ?: 0.0
-    val col = when { v >= 80 -> lab.good; v >= 62 -> lab.warn; else -> lab.bad }
+    val col = if (onHero) when { v >= 80 -> Color(0xFF7CD992); v >= 62 -> Color(0xFFFFC266); else -> Color(0xFFFD9898) }
+              else when { v >= 80 -> lab.good; v >= 62 -> lab.warn; else -> lab.bad }
+    val mark = if (onHero) Color.White.copy(alpha = 0.9f) else lab.stock
     androidx.compose.foundation.Canvas(
-        modifier.size(width = 118.dp, height = 80.dp).semantics {
+        modifier.size(width = width, height = width * 0.68f).semantics {
             contentDescription = "Setup-Index ${value?.let { fmt(it, 0) } ?: "wird gerechnet"} von 100" + (stock?.let { ", Serie ${fmt(it, 0)}" } ?: "")
         }
     ) {
-        val sw = 11.dp.toPx()
+        val sw = 11.dp.toPx() * scale
         val d = size.width - sw
         val tl = androidx.compose.ui.geometry.Offset(sw / 2, sw / 2)
         val sz = androidx.compose.ui.geometry.Size(d, d)
@@ -196,12 +224,12 @@ fun ScoreGauge(value: Double?, stock: Double?, modifier: Modifier = Modifier) {
             val a = Math.toRadians(180 + 180 * (it / 100).coerceIn(0.0, 1.0))
             val c = androidx.compose.ui.geometry.Offset(size.width / 2, sw / 2 + d / 2)
             val r0 = d / 2 - sw; val r1 = d / 2 + sw * 0.7f
-            drawLine(lab.stock, androidx.compose.ui.geometry.Offset(c.x + r0 * kotlin.math.cos(a).toFloat(), c.y + r0 * kotlin.math.sin(a).toFloat()),
+            drawLine(mark, androidx.compose.ui.geometry.Offset(c.x + r0 * kotlin.math.cos(a).toFloat(), c.y + r0 * kotlin.math.sin(a).toFloat()),
                 androidx.compose.ui.geometry.Offset(c.x + r1 * kotlin.math.cos(a).toFloat(), c.y + r1 * kotlin.math.sin(a).toFloat()), 3.dp.toPx())
         }
-        val t = measurer.measure(value?.let { fmt(it, 0) } ?: "…", androidx.compose.ui.text.TextStyle(fontSize = 26.sp, fontWeight = FontWeight.Bold, color = txt))
+        val t = measurer.measure(value?.let { fmt(it, 0) } ?: "…", androidx.compose.ui.text.TextStyle(fontSize = (26 * scale).sp, fontWeight = FontWeight.Bold, color = txt))
         drawText(t, topLeft = androidx.compose.ui.geometry.Offset(size.width / 2 - t.size.width / 2, sw / 2 + d / 2 - t.size.height * 0.95f))
-        val s2 = measurer.measure("Setup-Index" + (stock?.let { " · Serie ${fmt(it, 0)}" } ?: ""), androidx.compose.ui.text.TextStyle(fontSize = 9.sp, color = txt.copy(alpha = 0.7f)))
+        val s2 = measurer.measure("Setup-Index" + (stock?.let { " · Serie ${fmt(it, 0)}" } ?: ""), androidx.compose.ui.text.TextStyle(fontSize = (9 * scale).sp, color = txt.copy(alpha = 0.7f)))
         drawText(s2, topLeft = androidx.compose.ui.geometry.Offset(size.width / 2 - s2.size.width / 2, size.height - s2.size.height))
     }
 }
@@ -229,5 +257,21 @@ fun SagBar(label: String, value: Double?, window: Pair<Double, Double>, max: Dou
             }
         }
         Text("Ziel ${fmt(window.first, 0)}–${fmt(window.second, 0)} mm", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Langer Hinweistext: zwei Zeilen, „mehr lesen“ klappt den ganzen Text auf (1.7). */
+@Composable
+fun MoreText(t: String, lines: Int = 2) {
+    var open by rememberSaveable(t) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            t, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = if (open) Int.MAX_VALUE else lines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+        Text(
+            if (open) "weniger zeigen" else "mehr lesen", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.clickable(role = Role.Button, onClickLabel = if (open) "weniger zeigen" else "ganzen Text zeigen") { open = !open }.padding(vertical = 4.dp)
+        )
     }
 }
