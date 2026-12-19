@@ -15,6 +15,8 @@ import kotlin.math.tanh
 /** Straßenhöhe (m) unter Rad 0 (vorn) bzw. 1 (hinten) an der Stelle x (m) zur Zeit t (s). */
 fun interface Road {
     fun height(wheel: Int, x: Double, t: Double): Double
+    /** Steigung der Fläche, auf der das Rad aufsteht (1.10, Reifen-Hüllkurve); 0 = Kraft senkrecht wie bisher. */
+    fun slope(wheel: Int, x: Double, t: Double): Double = 0.0
 }
 
 val FLAT_ROAD = Road { _, _, _ -> 0.0 }
@@ -211,6 +213,8 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         }
         dPrevF = deltaF
         reF = v.rf - max(deltaF, 0.0) / 3
+        // An Kanten steht die Aufstandskraft schräg (1.10): Anstieg bremst das Rad, Abfall schiebt es
+        val slopeF = if (fzF > 0) road.slope(0, pfX, t) else 0.0
         fxF = 0.0
         if (!static && !lockX) {
             val vx = vfX
@@ -219,7 +223,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             kapF += dt * (ref / K7.RELAX_LEN) * (kappa - kapF)
             fxF = tyreLongForce(kapF, fzF, mu * gripF, latUseF)
         }
-        addForce(fxF, fzF)
+        addForce(fxF - fzF * slopeF, fzF)
 
         // --- Hinterrad und Schwinge ---
         val beta = th + q[4] + PI
@@ -242,6 +246,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         }
         dPrevR = deltaR
         reR = v.rr - max(deltaR, 0.0) / 3
+        val slopeR = if (fzR > 0) road.slope(1, prX, t) else 0.0
         fxR = 0.0
         if (!static && !lockX) {
             val vx = vrX
@@ -250,7 +255,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             kapR += dt * (ref / K7.RELAX_LEN) * (kappa - kapR)
             fxR = tyreLongForce(kapR, fzR, mu * gripR, latUseR)
         }
-        addForce(fxR, fzR)
+        addForce(fxR - fzR * slopeR, fzR)
 
         // Kettenzug: Kraft am Hinterrad entlang des oberen (Antrieb) bzw. unteren Kettentrums (Motorbremse)
         chainF = 0.0

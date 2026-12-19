@@ -488,7 +488,12 @@ fun runScenario(
         id, v0, xF0, xR0, mu, gripT, driveUse(v0, mTot, probe.fzR),
         params, mTot, course, probe.fzF, probe.fzR
     )
-    val road = Road { _, x, _ -> sc.road(x) }
+    // 1.10: Achsen folgen der Hüllkurve von Vorder- bzw. Hinterreifen statt der Straße punktgenau
+    val envF = TyreEnvelope(sc.road, veh.rf); val envR = TyreEnvelope(sc.road, veh.rr)
+    val road = object : Road {
+        override fun height(wheel: Int, x: Double, t: Double) = if (wheel == 0) envF.height(x) else envR.height(x)
+        override fun slope(wheel: Int, x: Double, t: Double) = if (wheel == 0) envF.slope(x) else envR.slope(x)
+    }
     val sim = Sim(veh, road, mu)
     val posture = DoubleArray(3)
     riderPosture(v0, 0.0, 0.0, posture)
