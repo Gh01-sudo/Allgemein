@@ -8,8 +8,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -22,8 +20,28 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import de.k7labor.fahrwerk.data.ThemeMode
+import de.k7labor.fahrwerk.ui.CockpitScreen
+import de.k7labor.fahrwerk.ui.GlossaryScreen
+import de.k7labor.fahrwerk.ui.HelpSheet
+import de.k7labor.fahrwerk.ui.LabIcons
+import de.k7labor.fahrwerk.ui.LocalHelp
 import de.k7labor.fahrwerk.ui.DataScreen
 import de.k7labor.fahrwerk.ui.K7Theme
 import de.k7labor.fahrwerk.ui.LibraryScreen
@@ -38,38 +56,90 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        setContent { K7Theme { App(vm) } }
+        setContent {
+            val theme by vm.theme.collectAsState()
+            K7Theme(theme) { App(vm) }
+        }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+fun Tab.icon(): ImageVector = when (this) {
+    Tab.COCKPIT -> LabIcons.Gauge
+    Tab.SETUP -> LabIcons.Sliders
+    Tab.RIG -> LabIcons.Chart
+    Tab.WORKSHOP -> LabIcons.Wrench
+    Tab.MORE -> LabIcons.Folder
+}
+
 @Composable
 fun App(vm: LabViewModel) {
     val tab by vm.tab.collectAsState()
+    val theme by vm.theme.collectAsState()
+    val helpKey by vm.helpKey.collectAsState()
     val snack = remember { SnackbarHostState() }
     // collectLatest bricht die laufende Meldung ab (blendet sie aus), statt neue Meldungen hinten anzustellen
     LaunchedEffect(Unit) { vm.messages.collectLatest { snack.showSnackbar(it) } }
-    Scaffold(
-        topBar = { CenterAlignedTopAppBar(title = { Text("K7 Fahrwerkslabor · ${tab.title}") }) },
-        bottomBar = {
-            NavigationBar {
-                for (t in Tab.entries) NavigationBarItem(
-                    selected = tab == t,
-                    onClick = { vm.tab.value = t },
-                    icon = { Text(t.glyph, modifier = Modifier.semantics { contentDescription = "" }) },
-                    label = { Text(t.title) }
-                )
+    CompositionLocalProvider(LocalHelp provides { k: String -> vm.helpKey.value = k }) {
+        Scaffold(
+            topBar = {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("K7 FAHRWERKSLABOR", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        Text(tab.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    }
+                    IconButton(onClick = { vm.openGlossary() }) { Icon(LabIcons.Help, "Glossar öffnen", Modifier.size(28.dp)) }
+                    IconButton(onClick = { vm.cycleTheme() }) {
+                        Icon(
+                            when (theme) { ThemeMode.AUTO -> LabIcons.ThemeAuto; ThemeMode.LIGHT -> LabIcons.Sun; ThemeMode.DARK -> LabIcons.Moon },
+                            "Farbschema: ${theme.label}, antippen zum Wechseln", Modifier.size(28.dp)
+                        )
+                    }
+                }
+            },
+            bottomBar = {
+                NavigationBar {
+                    for (t in Tab.entries) NavigationBarItem(
+                        selected = tab == t,
+                        onClick = { vm.tab.value = t },
+                        icon = { Icon(t.icon(), null) },
+                        label = { Text(t.title) }
+                    )
+                }
+            },
+            snackbarHost = { SnackbarHost(snack) }
+        ) { pad ->
+            Box(Modifier.fillMaxSize().padding(pad)) {
+                when (tab) {
+                    Tab.COCKPIT -> CockpitScreen(vm)
+                    Tab.SETUP -> SetupScreen(vm)
+                    Tab.RIG -> RigScreen(vm)
+                    Tab.WORKSHOP -> WorkshopScreen(vm)
+                    Tab.MORE -> MoreScreen(vm)
+                }
             }
-        },
-        snackbarHost = { SnackbarHost(snack) }
-    ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
-            when (tab) {
-                Tab.SETUP -> SetupScreen(vm)
-                Tab.RIG -> RigScreen(vm)
-                Tab.WORKSHOP -> WorkshopScreen(vm)
-                Tab.LIBRARY -> LibraryScreen(vm)
-                Tab.DATA -> DataScreen(vm)
+        }
+        helpKey?.let { k -> HelpSheet(k, onDismiss = { vm.helpKey.value = null }, onGlossary = { vm.openGlossary(it) }) }
+    }
+}
+
+@Composable
+fun MoreScreen(vm: LabViewModel) {
+    val sub by vm.moreTab.collectAsState()
+    val focus by vm.glossaryFocus.collectAsState()
+    Column(Modifier.fillMaxSize()) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            for ((i, t) in MoreTab.entries.withIndex()) {
+                SegmentedButton(selected = sub == t, onClick = { vm.moreTab.value = t }, shape = SegmentedButtonDefaults.itemShape(i, MoreTab.entries.size)) { Text(t.title) }
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            when (sub) {
+                MoreTab.LIBRARY -> LibraryScreen(vm)
+                MoreTab.GLOSSARY -> GlossaryScreen(focus)
+                MoreTab.DATA -> DataScreen(vm)
             }
         }
     }

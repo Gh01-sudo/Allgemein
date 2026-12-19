@@ -14,6 +14,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import de.k7labor.fahrwerk.MainActivity
+import de.k7labor.fahrwerk.LabViewModel
+import de.k7labor.fahrwerk.Tab
+import de.k7labor.fahrwerk.MoreTab
 import de.k7labor.fahrwerk.physics.Checks
 import org.junit.Rule
 import org.junit.Test
@@ -58,12 +61,39 @@ class ScreenshotTest {
         pump(4)
     }
 
+    private val vm get() = androidx.lifecycle.ViewModelProvider(rule.activity)[LabViewModel::class.java]
+
+    /** Register direkt umschalten (Texte wie „Einstellen“ gibt es auch als Knopf im Cockpit). */
+    private fun nav(t: Tab, more: MoreTab? = null) {
+        rule.runOnUiThread { vm.tab.value = t; if (more != null) vm.moreTab.value = more }
+        pump(2)
+    }
+
+    @Test fun cockpit() {
+        rule.mainClock.autoAdvance = false
+        waitCompute()
+        shot("1-cockpit")
+        rule.onNodeWithText("Verstanden").performClick(); pump(1)
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(2); shot("1b-cockpit-unten")
+        rule.runOnUiThread { vm.set("fLS", 10.0) }
+        waitCompute(); pump(8)
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(0); pump(2); shot("1a-cockpit-aenderung")
+        nav(Tab.SETUP); shot("0-aenderung")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(2); shot("0b-aenderung-einsteller")
+        rule.runOnUiThread { vm.setTheme(de.k7labor.fahrwerk.data.ThemeMode.DARK) }; pump(2); shot("17-einstellen-dunkel")
+        nav(Tab.COCKPIT); shot("16-cockpit-dunkel")
+        rule.runOnUiThread { vm.setTheme(de.k7labor.fahrwerk.data.ThemeMode.AUTO); vm.loadStock() }; pump(2)
+        nav(Tab.MORE, MoreTab.GLOSSARY); shot("15-glossar")
+        rule.runOnUiThread { vm.helpKey.value = "c:fReb" }; pump(3); shot("14-info")
+    }
+
     @Test fun allScreens() {
         rule.mainClock.autoAdvance = false
         waitCompute()
+        nav(Tab.SETUP)
         shot("1-setup")
         rule.onNodeWithText("Technik").performClick(); pump(2); shot("1c-setup-technik")
-        rule.onNodeWithText("Prüfstand").performClick()
+        nav(Tab.RIG)
         pump(6)
         shot("2-pruefstand-fahrt")
         rule.onNodeWithText("Technik").performClick(); pump(2); shot("2a-technik")
@@ -94,11 +124,11 @@ class ScreenshotTest {
         rule.onNodeWithText("Durchsichtig").performClick(); rule.onNodeWithText("Schräg vorn").performClick(); pump(2)
         rule.onNodeWithText("Außen").performClick(); pump(2)
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(5); pump(2); shot("2i-kurve-lenkung")
-        rule.onNodeWithText("Werkstatt").performClick(); pump(2); shot("6-durchhang")
+        nav(Tab.WORKSHOP); shot("6-durchhang")
         rule.onNodeWithText("Diagnose").performClick(); pump(2); shot("7a")
         rule.onNodeWithText("Gabel taucht beim Bremsen", substring = true).performClick(); pump(2); shot("7-diagnose")
-        rule.onNodeWithText("Setups").performClick(); pump(2); shot("8-setups")
-        rule.onNodeWithText("Daten").performClick(); pump(2); shot("9-daten")
+        nav(Tab.MORE, MoreTab.LIBRARY); shot("8-setups")
+        nav(Tab.MORE, MoreTab.DATA); shot("9-daten")
         rule.onNodeWithText("Prüfungen").performClick()
         pump(60, 400)
         shot("10-pruefungen")

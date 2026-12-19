@@ -10,6 +10,12 @@ import de.k7labor.fahrwerk.data.SagInput
 import de.k7labor.fahrwerk.data.SavedSetup
 import de.k7labor.fahrwerk.data.SetupCodec
 import de.k7labor.fahrwerk.data.Store
+import de.k7labor.fahrwerk.data.ThemeMode
+import de.k7labor.fahrwerk.physics.Course
+import de.k7labor.fahrwerk.physics.ScenarioResult
+import de.k7labor.fahrwerk.physics.ScenarioSpec
+import de.k7labor.fahrwerk.physics.isDefaultParams
+import de.k7labor.fahrwerk.physics.runScenario
 import de.k7labor.fahrwerk.physics.Checks
 import de.k7labor.fahrwerk.physics.Controls
 import de.k7labor.fahrwerk.physics.Frf
@@ -41,9 +47,13 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
 
-enum class Tab(val title: String, val glyph: String) {
-    SETUP("Setup", "⚙"), RIG("Prüfstand", "📈"), WORKSHOP("Werkstatt", "🔧"), LIBRARY("Setups", "💾"), DATA("Daten", "📋")
+/** Hauptregister (1.7): Cockpit, Einstellen, Prüfstand, Werkstatt, Mehr. */
+enum class Tab(val title: String) {
+    COCKPIT("Cockpit"), SETUP("Einstellen"), RIG("Prüfstand"), WORKSHOP("Werkstatt"), MORE("Mehr")
 }
+
+/** Unterseiten von „Mehr“. */
+enum class MoreTab(val title: String) { LIBRARY("Setups"), GLOSSARY("Glossar"), DATA("Daten") }
 
 /** Ein Vergleichspartner: „Aktuell“, „Serie“ oder ein gespeichertes Setup (stabile ID, Review-Punkt 11). */
 data class CmpRef(val id: String, val name: String)
@@ -78,8 +88,90 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
     val calm = _calm.asStateFlow()
     fun setCalm(v: Boolean) { _calm.value = v; store.saveCalm(v) }
 
-    val tab = MutableStateFlow(Tab.SETUP)
+    val tab = MutableStateFlow(Tab.COCKPIT)
+    val moreTab = MutableStateFlow(MoreTab.LIBRARY)
     val scenario = MutableStateFlow(ScenarioId.BUMP)
+
+    // --- Darstellung und Hilfe (1.7) ---
+    private val _theme = MutableStateFlow(store.loadTheme())
+    val theme = _theme.asStateFlow()
+    fun setTheme(t: ThemeMode) { _theme.value = t; store.saveTheme(t) }
+    /** Schaltet Wie Handy → Hell → Dunkel → Wie Handy. */
+    fun cycleTheme() = setTheme(ThemeMode.entries[(_theme.value.ordinal + 1) % ThemeMode.entries.size])
+
+    private val _helpTipSeen = MutableStateFlow(store.helpTipSeen)
+    val helpTipSeen = _helpTipSeen.asStateFlow()
+    fun dismissHelpTip() { _helpTipSeen.value = true; store.helpTipSeen = true }
+
+    /** Offene Erklärung (Schlüssel) oder null. */
+    val helpKey = MutableStateFlow<String?>(null)
+    /** Eintrag, der im Glossar aufgeklappt werden soll. */
+    val glossaryFocus = MutableStateFlow<String?>(null)
+    fun openGlossary(key: String? = null) { helpKey.value = null; glossaryFocus.value = key; moreTab.value = MoreTab.GLOSSARY; tab.value = Tab.MORE }
+
+    // --- Letzte Änderung (1.6): Ergebnis vorher, Liste der Änderungen, Rückgängig ---
+    private val _prevRun = MutableStateFlow<RunAll?>(null)
+    val prevRun = _prevRun.asStateFlow()
+    private val _changes = MutableStateFlow<List<String>>(emptyList())
+    val changes = _changes.asStateFlow()
+
+    /** Stand vor der letzten Änderung wiederherstellen (Setup und Tempo). */
+    fun undo() {
+        val p = _prevRun.value ?: return
+        _speed.value = p.speedKmh; store.speed = p.speedKmh
+        update(p.setup)
+        toast("Letzte Änderung rückgängig gemacht")
+    }
+
+    private fun describeChanges(a: RunAll, b: RunAll): List<String> {
+        val out = ArrayList<String>()
+        if (a.setup.profile != b.setup.profile) out += "Profil ${a.setup.profile.label} → ${b.setup.profile.label}"
+        for (c in Controls.all) {
+            val x = a.setup[c.key]; val y = b.setup[c.key]
+            if (abs(x - y) > 1e-9) out += "${c.label} ${fmt(x, c.decimals)} → ${fmt(y, c.decimals)} ${c.unit}".trim()
+        }
+        if (a.speedKmh != b.speedKmh) out += "Tempo ${fmt(a.speedKmh, 0)} → ${fmt(b.speedKmh, 0)} km/h"
+        return out
+    }
+
+    // --- Fahrsituationen mit eigenen Reglern und Strecken (1.5) ---
+    private val _scenParams = MutableStateFlow(store.loadScenarioParams())
+    val scenParams = _scenParams.asStateFlow()
+    fun paramsOf(id: ScenarioId): Map<String, Double> = _scenParams.value[id] ?: emptyMap()
+    fun setParam(id: ScenarioId, key: String, v: Double) {
+        val d = id.params.firstOrNull { it.key == key } ?: return
+        _scenParams.update { it + (id to ((it[id] ?: emptyMap()) + (key to d.sanitize(v)))) }
+        store.saveScenarioParams(_scenParams.value)
+    }
+    fun resetParams(id: ScenarioId) { _scenParams.update { it - id }; store.saveScenarioParams(_scenParams.value) }
+
+    private val _courses = MutableStateFlow(store.loadCourses())
+    val courses = _courses.asStateFlow()
+    private val _draft = MutableStateFlow(store.loadDraftCourse())
+    val draft = _draft.asStateFlow()
+    fun setDraft(c: Course) { _draft.value = c; store.saveDraftCourse(c) }
+    fun saveCourse(name: String) {
+        val n = name.trim().ifBlank { _draft.value.name }.take(40)
+        val c = _draft.value.copy(name = n)
+        setDraft(c)
+        if (_courses.value.size >= Store.MAX_COURSES && _courses.value.none { it.name == n }) { toast("Höchstens ${Store.MAX_COURSES} Strecken: erst eine löschen"); return }
+        _courses.update { l -> l.filterNot { it.name == n } + c }
+        store.saveCourses(_courses.value)
+        toast("Strecke „$n“ gespeichert")
+    }
+    fun loadCourse(c: Course) { setDraft(c); toast("Strecke „${c.name}“ geladen") }
+    fun deleteCourse(c: Course) { _courses.update { l -> l.filterNot { it.name == c.name } }; store.saveCourses(_courses.value); toast("Strecke „${c.name}“ gelöscht") }
+
+    /** Ergebnis der gewählten Situation, wenn sie nicht zum Standardlauf gehört (eigene Werte, weitere Situationen). */
+    private val _extra = MutableStateFlow<Pair<ScenarioResult, ScenarioResult>?>(null)
+    val extra = _extra.asStateFlow()
+    private val _extraBusy = MutableStateFlow(false)
+    val extraBusy = _extraBusy.asStateFlow()
+    /** Die Prüfstand-Ansicht ist offen: nur dann weitere Situationen rechnen. */
+    val rigActive = MutableStateFlow(false)
+
+    /** Wird die Situation mit Standardwerten im Gesamtlauf gerechnet? */
+    fun inMainRun(id: ScenarioId): Boolean = id.classic && isDefaultParams(id, paramsOf(id))
 
     // Rüttelprüfstand: nur rechnen, wenn er offen ist
     val shakeMode = MutableStateFlow(ShakeMode.FRONT)
@@ -132,7 +224,14 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (cancelled()) return@collectLatest
                 if (res.first.results.size == ScenarioId.CLASSIC.size) { _stockRun.value = res.first; stockKey = key }
-                if (res.second.results.size == ScenarioId.CLASSIC.size) _run.value = res.second
+                if (res.second.results.size == ScenarioId.CLASSIC.size) {
+                    val old = _run.value
+                    if (old != null && (old.setup != res.second.setup || old.speedKmh != res.second.speedKmh)) {
+                        _prevRun.value = old
+                        _changes.value = describeChanges(old, res.second)
+                    }
+                    _run.value = res.second
+                }
                 _busy.value = false
             }
         }
@@ -173,6 +272,23 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
                     map[r.id] = res
                 }
                 _cmpRuns.value = map
+            }
+        }
+        viewModelScope.launch {
+            combine(_setup, _speed, scenario, _scenParams, _draft, rigActive) { a -> a }.debounce(200).collectLatest { a ->
+                val s = a[0] as Setup; val v = a[1] as Double; val id = a[2] as ScenarioId
+                val active = a[5] as Boolean
+                if (!active || inMainRun(id)) { _extra.value = null; _extraBusy.value = false; return@collectLatest }
+                _extraBusy.value = true
+                val job = currentCoroutineContext()[Job]
+                val cancelled = { job?.isActive == false }
+                val spec = ScenarioSpec(id, paramsOf(id), if (id == ScenarioId.CUSTOM) _draft.value else null)
+                val r = withContext(Dispatchers.Default) {
+                    val cur = runScenario(spec, s, v, Physics.calibration, cancelled)
+                    val stock = runScenario(spec, s.toStockKeepLoad(), v, Physics.calibration, cancelled)
+                    cur to stock
+                }
+                if (!cancelled()) { _extra.value = r; _extraBusy.value = false }
             }
         }
         viewModelScope.launch {
