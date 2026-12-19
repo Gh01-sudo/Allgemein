@@ -130,8 +130,8 @@ class ScreenshotTest {
         rule.onNodeWithText("Hier verstellen", substring = true).assertExists()
         rule.onNodeWithText("Note", substring = true).assertExists()
         shot("18-pruefstand-oben")
-        scrollTo(3); shot("18a-pruefstand-vorher")
-        scrollTo(4); shot("18b-messwerte-delta")
+        scrollTo(4); shot("18a-pruefstand-vorher")
+        scrollTo(5); shot("18b-messwerte-delta")
 
         // Rückgängig ist ein eigener Vorgang, auch gleich nach dem Verstellen: „Vorher“ wird der Stand mit 3,
         // die Leiste bietet den Weg zurück an (sonst verschwände sie und 3 wäre verloren)
@@ -161,22 +161,22 @@ class ScreenshotTest {
         rule.runOnUiThread { vm.scenario.value = ScenarioId.CHICANE }
         waitExtra(ScenarioId.CHICANE)
         shot("11-wechselkurve")
-        scrollTo(2); rule.onNodeWithText("Situation einstellen").performClick(); pump(2); shot("11b-regler")
+        scrollTo(3); rule.onNodeWithText("Situation einstellen").performClick(); pump(2); shot("11b-regler")
         rule.runOnUiThread { vm.setParam(ScenarioId.CHICANE, "lean", 34.0) }
         waitExtra(ScenarioId.CHICANE)
-        scrollTo(3); shot("11a-wechselkurve-bild")
-        scrollTo(4); shot("11e-messwerte")
-        scrollTo(5); shot("11f-vergleich")
-        scrollTo(12); shot("11c-rahmen-fahrer")
-        scrollTo(13); shot("11d-gas-bremse")
+        scrollTo(4); shot("11a-wechselkurve-bild")
+        scrollTo(5); shot("11e-messwerte")
+        scrollTo(6); shot("11f-vergleich")
+        scrollTo(13); shot("11c-rahmen-fahrer")
+        scrollTo(14); shot("11d-gas-bremse")
         rule.runOnUiThread { vm.resetParams(ScenarioId.CHICANE); vm.scenario.value = ScenarioId.CUSTOM }
         waitExtra(ScenarioId.CUSTOM)
-        scrollTo(2); shot("13-baukasten")
+        scrollTo(3); shot("13-baukasten")
         rule.onNodeWithText("Abschnitt 2").performClick(); pump(2); shot("13a-abschnitt")
-        scrollTo(3); rule.onNodeWithText("Strecken speichern").performClick(); pump(2); shot("13b-strecken-speichern")
+        scrollTo(4); rule.onNodeWithText("Strecken speichern").performClick(); pump(2); shot("13b-strecken-speichern")
         rule.runOnUiThread { vm.scenario.value = ScenarioId.LAP }
         waitExtra(ScenarioId.LAP)
-        scrollTo(3); shot("12-runde")
+        scrollTo(4); shot("12-runde")
         rule.onNodeWithText("3D").performClick(); pump(4); shot("12a-runde-3d")
     }
 
@@ -189,10 +189,12 @@ class ScreenshotTest {
         nav(Tab.RIG)
         pump(6)
         shot("2-pruefstand-fahrt")
-        rule.onNodeWithText("Technik").performClick(); pump(2); shot("2a-technik")
+        // 1.10: Bild oben angeheftet, Ansichtswahl in der Karte „Prüfstand-Ansicht“ (Eintrag 4) darunter
+        scrollTo(4); rule.onNodeWithText("Technik").performClick(); pump(2); shot("2a-technik")
         // Chip liegt unterhalb des sichtbaren Bereichs in einer waagerecht scrollenden Zeile: Klick-Aktion direkt auslösen
         rule.onNodeWithText("Gabel vorn").performSemanticsAction(SemanticsActions.OnClick); pump(2); shot("2c-gabel")
         rule.onNodeWithText("Außen").performClick(); pump(2)
+        scrollTo(2)
         // Situationen liegen in einer waagrecht wischbaren Zeile (1.9): Chip kann außerhalb des Bildes liegen, Klick-Aktion direkt auslösen
         rule.onNodeWithText("Bremsen").performSemanticsAction(SemanticsActions.OnClick); pump(6)
         org.junit.Assert.assertEquals(ScenarioId.BRAKE, vm.scenario.value)
@@ -213,14 +215,14 @@ class ScreenshotTest {
         rule.onNodeWithText("Fahrt").performSemanticsAction(SemanticsActions.OnClick); pump(2)
         rule.onAllNodesWithText("Kurve")[0].performSemanticsAction(SemanticsActions.OnClick); pump(10, 400)
         org.junit.Assert.assertEquals(ScenarioId.CORNER, vm.scenario.value)
-        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(3); pump(4); shot("2h-kurve")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(4); shot("2h-kurve")
         rule.onNodeWithText("3D").performClick(); pump(4); shot("2k-3d")
         rule.onNodeWithText("Hinten").performClick(); pump(3); shot("2l-3d-hinten")
         rule.onNodeWithText("Links").performClick(); pump(3); shot("2m-3d-links")
         rule.onNodeWithText("Durchsichtig").performClick(); pump(3); shot("2n-3d-technik")
         rule.onNodeWithText("Durchsichtig").performClick(); rule.onNodeWithText("Schräg vorn").performClick(); pump(2)
         rule.onNodeWithText("Außen").performClick(); pump(2)
-        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(5); pump(2); shot("2i-kurve-lenkung")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(6); pump(2); shot("2i-kurve-lenkung")
         nav(Tab.WORKSHOP); shot("6-durchhang")
         rule.onNodeWithText("Diagnose").performClick(); pump(2); shot("7a")
         rule.onNodeWithText("Gabel taucht beim Bremsen", substring = true).performClick(); pump(2); shot("7-diagnose")
