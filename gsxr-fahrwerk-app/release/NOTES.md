@@ -1,25 +1,16 @@
-K7 Fahrwerkslabor 1.9.0 für Android 12 bis 17
+K7 Fahrwerkslabor 1.10.0 für Android 12 bis 17
 
-Schwerpunkt: Änderungen sofort sichtbar machen.
+Simulation bleibt beim Verstellen sichtbar
+- Im Prüfstand steht das Bild der Simulation oben fest. Einsteller, Fahrsituation, Ansicht, Messwerte und Diagramme scrollen darunter, das Bild rechnet beim Verstellen sofort neu.
+- Unter dem Bild: Abspielen, Bild vor/zurück, Zeitleiste und ein Knopf zum Lösen/Anheften. Quer gehaltenes Handy oder geteilter Bildschirm: nur angeheftet, wenn Platz ist.
+- Die Leiste „Letzte Änderung“ mit „Rückgängig“ steht direkt unter dem Bild.
 
-Schneller
-- Im Prüfstand wird die gezeigte Fahrsituation zuerst gerechnet und sofort angezeigt; die übrigen Situationen für den Setup-Index laufen danach gleichzeitig auf allen Prozessorkernen.
-- Die Serie der weiteren Situationen wird zwischengespeichert: Beim Verstellen eines Einstellers rechnet nur noch „Jetzt“.
-- Kürzere Wartezeit nach einer Änderung (60 statt 180–200 ms).
-- Gemessen am PC: gezeigte Situation nach rund 25–150 ms statt nach rund 0,5 s für alle; auf dem Handy entsprechend länger.
+Realistischere Physik
+- Der Reifen rollt jetzt als Ring über die Straße statt als Punkt: Eine Kante wird zur kurzen Rampe (bei 30 mm rund 13 cm), kurze Schlaglöcher werden teilweise überbrückt, und beim Auffahren auf eine Kante drückt die schräge Aufstandskraft das Rad nach hinten. Auf normaler Fahrbahn ändert sich nichts.
+- Folge: Die übertriebene Kraftspitze im Schlagloch (vorher bis 27 kN vorn) fällt weg (jetzt rund 7 kN). Darum steigt die Note „Schlagloch“ deutlich und der Setup-Index der Serie bei 80 km/h von 86 auf 88.
+- Gabelreibung und Gabelbiegung berücksichtigen die schräge Kraft an Kanten.
 
-Sichtbarer
-- Geisterbild wählbar: Vorher, Serie oder Aus. „Vorher“ ist der Stand vor der letzten Verstellung.
-- Leiste über dem Bild: Note vorher → jetzt und die zwei Messwerte, die sich am stärksten verändert haben, grün = besser, rot = schlechter.
-- Messwerte-Tabelle mit Spalte „± Vorher“ in Grün/Rot; gestrichelte Linien im Diagramm zeigen standardmäßig „Vorher“.
-- Ein Bedienvorgang (Regler ziehen, mehrmals +/−) zählt als eine Änderung; „Vorher“ und „Rückgängig“ beziehen sich auf den Stand davor.
+Installation: `K7-Fahrwerkslabor-1.10.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Installiert sich über 1.9.x, gespeicherte Setups bleiben erhalten.
 
-Bedienung
-- Einsteller direkt unter dem Bild verstellen („Hier verstellen, Bild rechnet sofort neu“), ohne zu „Einstellen“ zu wechseln.
-- Situationsauswahl als zwei wischbare Zeilen, das Bild rückt nach oben; die gewählte Situation wird ins Bild gescrollt.
-- In der Änderungsleiste öffnet ein Tipp auf die betroffene Situation diese im Prüfstand, gleich mit „Vorher“.
-
-Installation: `K7-Fahrwerkslabor-1.9.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Installiert sich über 1.8.x, gespeicherte Setups bleiben erhalten.
-
-Prüfsumme (SHA-256) der APK: 89d04c7fde8f849e1dc1300851718b5b4e9d010613e3f1f67e5c5bedd66fb3a1
+Prüfsumme (SHA-256) der APK: f87806ce0bdc45cc6ac88eb48f9bd39270b3ac681520698d3a7519bb1c2a8d6f
 Signaturzertifikat (SHA-256): 3df05b07fef6d91752b87eefc545f59735118a8fed45dddd3c5c16b470e27bb8

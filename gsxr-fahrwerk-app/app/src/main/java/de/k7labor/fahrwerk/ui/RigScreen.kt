@@ -5,6 +5,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
@@ -187,9 +190,19 @@ private fun DriveRig(vm: LabViewModel) {
     var pinned by rememberSaveable { mutableStateOf(screenH >= 640) }
     val sceneH = if (screenH >= 800) 230.dp else 190.dp
 
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // Angeheftet nur, solange unter dem Bild noch Platz für die Liste bleibt. Die Wahl überlebt das Drehen des Handys:
+    // quer oder im geteilten Bildschirm schöbe das Bild sonst Einsteller und den Knopf zum Lösen ganz aus dem Bild.
+    val canPin = maxHeight >= sceneH + 190.dp
+    val pinNow = pinned && canPin
+
     // Bild der Simulation (2D oder 3D) samt Zeitleiste; oben angeheftet oder in der Liste
     val sceneBlock: @Composable (Boolean) -> Unit = { compact ->
-        if (res == null) BodyText("Rechnet…", Modifier.padding(16.dp)) else {
+        if (res == null) {
+            // Angeheftet den Platz halten, solange die Situation rechnet: sonst springt die Liste darunter hoch und wieder herunter
+            if (compact) Box(Modifier.fillMaxWidth().height(sceneH + 84.dp), contentAlignment = Alignment.Center) { BodyText("Rechnet…") }
+            else BodyText("Rechnet…", Modifier.padding(16.dp))
+        } else {
             val tr = res.trace
             val tMax = tr.t[tr.size - 1]
             val frame = frameAt(tr.t, tr.size, tPlay)
@@ -226,19 +239,22 @@ private fun DriveRig(vm: LabViewModel) {
                 Slider(value = tPlay.coerceIn(0f, tMax), onValueChange = { tPlay = it; playing = false }, valueRange = 0f..tMax,
                     modifier = Modifier.weight(1f).semantics { contentDescription = "Zeitleiste"; stateDescription = "${fmt(tPlay.toDouble(), 2)} von ${fmt(tMax.toDouble(), 2)} Sekunden" })
                 Text("${fmt(tPlay.toDouble(), 2)} s", style = MaterialTheme.typography.labelMedium)
-                FilledTonalIconButton(onClick = { pinned = !pinned }, modifier = Modifier.size(36.dp).semantics { contentDescription = if (pinned) "Bild lösen" else "Bild oben anheften" }) { Text(if (pinned) "⇣" else "📌") }
+                if (canPin) FilledTonalIconButton(onClick = { pinned = !pinNow }, modifier = Modifier.size(36.dp).semantics { contentDescription = if (pinNow) "Bild lösen" else "Bild oben anheften" }) { Text(if (pinNow) "⇣" else "📌") }
             }
         }
     }
 
     Column(Modifier.fillMaxSize()) {
         if (busy || extraBusy) LinearProgressIndicator(Modifier.fillMaxWidth()) else Spacer(Modifier.height(4.dp))
-        if (pinned) Column(
+        if (pinNow) Column(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 4.dp)
         ) { sceneBlock(true) }
     LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-        item(key = "changebar") { ChangeBar(vm) }
-        if (res != null) item(key = "quick") {
+        // Nie 0 dp hoch: eine leere erste Zeile überspringt die Liste, sie hinge dann am Eintrag darunter, und die Leiste
+        // „Letzte Änderung“ mit Rückgängig erschiene nach dem Verstellen oberhalb des sichtbaren Bereichs
+        item(key = "changebar") { Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) { ChangeBar(vm) } }
+        // Auch während eine Situation rechnet: sonst rutscht die Situationswahl darunter beim Umschalten hoch und wieder herunter
+        item(key = "quick") {
             SectionCard { QuickAdjust(vm, st, quickKey) { quickKey = it } }
         }
         item {
@@ -266,7 +282,7 @@ private fun DriveRig(vm: LabViewModel) {
                     SegmentedButton(selected = !threeD && technical, onClick = { threeD = false; technical = true }, shape = SegmentedButtonDefaults.itemShape(1, 3)) { Text("Technik") }
                     SegmentedButton(selected = threeD, onClick = { threeD = true }, shape = SegmentedButtonDefaults.itemShape(2, 3)) { Text("3D") }
                 }
-                if (!pinned) sceneBlock(false)
+                if (!pinNow) sceneBlock(false)
                 if (threeD) {
                     SceneHint("Ein Finger dreht · zwei Finger = Abstand · Bauteil antippen · doppelt tippen = zurück")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -274,8 +290,8 @@ private fun DriveRig(vm: LabViewModel) {
                         FilterChip(selected = technical, onClick = { technical = !technical }, label = { Text("Durchsichtig") })
                     }
                 } else SceneHint("Bauteil oder weißen Einsteller antippen · waagrecht wischen = Zeit · zwei Finger = Zoom")
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Switch(checked = pinned, onCheckedChange = { pinned = it }); Text(" Bild beim Scrollen oben festhalten")
+                if (canPin) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = pinNow, onCheckedChange = { pinned = it }); Text(" Bild beim Scrollen oben festhalten")
                 }
                 // Stufenlose Zeitlupe (1.5): Echtzeit bis 1/100, logarithmisch
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -484,6 +500,7 @@ private fun DriveRig(vm: LabViewModel) {
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
     }
     }
 }

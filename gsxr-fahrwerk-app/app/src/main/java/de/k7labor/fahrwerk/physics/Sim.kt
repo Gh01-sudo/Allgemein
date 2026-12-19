@@ -113,6 +113,8 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
     /** Gabelbiegung längs (m an der Achse, + = nach hinten). */
     var bend = 0.0
     private var nPerp0 = Double.NaN
+    /** Steigung unter dem Vorderrad im letzten Schritt (1.10): die schräge Aufstandskraft an Kanten drückt auch quer auf die Gabel. */
+    private var slopeFLast = 0.0
     /** Auftrieb vorn/hinten (N). */
     var liftF = 0.0
     var liftR = 0.0
@@ -189,8 +191,9 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             forkFric = 0.0
             forkF = v.forkForce(sMm, 0.0, oil = oilDampingFactor(v.st.tOil))
         } else {
-            // Querkraft auf die Achse aus den Reifenkräften des letzten Schritts (explizit, 0,2 ms Versatz)
-            val nPerp = fxF * ruz - fzF * rux
+            // Querkraft auf die Achse aus den Reifenkräften des letzten Schritts (explizit, 0,2 ms Versatz),
+            // samt Längsanteil der schrägen Aufstandskraft an Kanten (1.10)
+            val nPerp = (fxF - fzF * slopeFLast) * ruz - fzF * rux
             if (nPerp0.isNaN()) nPerp0 = nPerp
             // Gabelbiegung: folgt der Änderung der Querkraft mit Antwortzeit 6 ms
             val target = (nPerp - nPerp0) / K7.FORK_BEND_K
@@ -215,6 +218,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         reF = v.rf - max(deltaF, 0.0) / 3
         // An Kanten steht die Aufstandskraft schräg (1.10): Anstieg bremst das Rad, Abfall schiebt es
         val slopeF = if (fzF > 0) road.slope(0, pfX, t) else 0.0
+        slopeFLast = slopeF
         fxF = 0.0
         if (!static && !lockX) {
             val vx = vfX
