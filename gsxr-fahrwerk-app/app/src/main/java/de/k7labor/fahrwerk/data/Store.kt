@@ -1,6 +1,8 @@
 package de.k7labor.fahrwerk.data
 
 import android.content.Context
+import de.k7labor.fahrwerk.physics.Course
+import de.k7labor.fahrwerk.physics.ScenarioId
 import de.k7labor.fahrwerk.physics.Setup
 import org.json.JSONArray
 import org.json.JSONObject
@@ -69,7 +71,78 @@ class Store(ctx: Context) {
     /** Ruhige Darstellung: keine automatische Animation. Ohne gespeicherten Wert gilt die Systemeinstellung. */
     fun loadCalm(systemDefault: Boolean): Boolean = if (prefs.contains("calm")) prefs.getBoolean("calm", false) else systemDefault
     fun saveCalm(v: Boolean) { prefs.edit().putBoolean("calm", v).apply() }
+
+    /** Farbschema: Wie Handy, Hell oder Dunkel. */
+    fun loadTheme(): ThemeMode = ThemeMode.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeMode.AUTO
+    fun saveTheme(t: ThemeMode) { prefs.edit().putString("theme", t.name).apply() }
+
+    /** Hinweis „Erklärungen überall“ (1.7) schon bestätigt? */
+    var helpTipSeen: Boolean
+        get() = prefs.getBoolean("tipHelp17", false)
+        set(v) { prefs.edit().putBoolean("tipHelp17", v).apply() }
+
+    /** Eingestellte Werte der Fahrsituationen (nur abweichende Situationen, Werte bereinigt). */
+    fun loadScenarioParams(): Map<ScenarioId, Map<String, Double>> {
+        val txt = prefs.getString("scenParams", null)
+        if (txt.isNullOrBlank()) return emptyMap()
+        return try {
+            val o = JSONObject(txt)
+            val out = LinkedHashMap<ScenarioId, Map<String, Double>>()
+            for (id in ScenarioId.entries) {
+                val e = o.optJSONObject(id.name) ?: continue
+                val m = LinkedHashMap<String, Double>()
+                for (d in id.params) {
+                    val v = e.optDouble(d.key, Double.NaN)
+                    if (v.isFinite()) m[d.key] = d.sanitize(v)
+                }
+                if (m.isNotEmpty()) out[id] = m
+            }
+            out
+        } catch (e: Exception) { emptyMap() }
+    }
+
+    fun saveScenarioParams(m: Map<ScenarioId, Map<String, Double>>) {
+        val o = JSONObject()
+        for ((id, p) in m) {
+            if (p.isEmpty()) continue
+            val e = JSONObject()
+            for ((k, v) in p) if (v.isFinite()) e.put(k, v)
+            o.put(id.name, e)
+        }
+        prefs.edit().putString("scenParams", o.toString()).apply()
+    }
+
+    /** Gespeicherte Strecken (höchstens [MAX_COURSES]). */
+    fun loadCourses(): List<Course> {
+        val txt = prefs.getString("courses", null)
+        if (txt.isNullOrBlank()) return emptyList()
+        return try {
+            val a = JSONArray(txt)
+            (0 until minOf(a.length(), MAX_COURSES)).mapNotNull { CourseCodec.fromJson(a.optJSONObject(it)) }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    fun saveCourses(list: List<Course>) {
+        val a = JSONArray()
+        for (c in list.take(MAX_COURSES)) a.put(CourseCodec.toJson(c))
+        prefs.edit().putString("courses", a.toString()).apply()
+    }
+
+    /** Strecke, die gerade im Baukasten bearbeitet wird. */
+    fun loadDraftCourse(): Course {
+        val txt = prefs.getString("draftCourse", null) ?: return Course.DEFAULT
+        return try { CourseCodec.fromJson(JSONObject(txt)) ?: Course.DEFAULT } catch (e: Exception) { Course.DEFAULT }
+    }
+
+    fun saveDraftCourse(c: Course) { prefs.edit().putString("draftCourse", CourseCodec.toJson(c).toString()).apply() }
+
+    companion object {
+        const val MAX_COURSES = 30
+    }
 }
+
+/** Farbschema der App. */
+enum class ThemeMode(val label: String) { AUTO("Wie Handy"), LIGHT("Hell"), DARK("Dunkel") }
 
 /** Zuletzt übernommene Durchhang-Empfehlung einer Achse: Messwerte und Vorspannung vorher/nachher. */
 data class SagApplied(val measured: List<Double>, val from: Double, val to: Double)
