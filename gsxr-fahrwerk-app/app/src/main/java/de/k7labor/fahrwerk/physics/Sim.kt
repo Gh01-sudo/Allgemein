@@ -430,6 +430,8 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
     /** Startzustand mit Fahrgeschwindigkeit v0 (m/s). */
     fun startRolling(v0: Double) {
         qd.fill(0.0)
+        nPerp0 = Double.NaN   // Bezug der Gabelbiegung neu bei Fahrt
+        bend = 0.0
         qd[0] = v0
         omF = v0 / reF
         omR = v0 / reR

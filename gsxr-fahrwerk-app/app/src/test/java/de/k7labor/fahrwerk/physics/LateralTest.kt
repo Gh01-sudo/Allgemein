@@ -56,9 +56,13 @@ class LateralTest {
         val i = with.speeds.indexOfFirst { it == 200.0 }
         val a = with.wobble[i]!!.damping; val b = without.wobble[i]!!.damping
         assertTrue("mit Dämpfer $a, ohne $b", a > b + 0.02)
-        // ohne Dämpfer schaukelt sich Lenkerschlagen im starren Modell bei hohem Tempo auf
-        assertTrue("ohne Dämpfer bei 250 km/h: ${without.wobble[without.speeds.indexOfFirst { it == 250.0 }]}",
-            (without.wobble[without.speeds.indexOfFirst { it == 250.0 }]?.damping ?: 1.0) < 0.0)
+        // Seit 1.5 verwindet sich der Rahmen: das dämpft Lenkerschlagen bei hohem Tempo auch ohne Lenkungsdämpfer
+        // schwach (Sharp, Evangelou, Limebeer 2004). Der Dämpfer muss trotzdem über den ganzen Bereich deutlich mehr bringen.
+        for (v in listOf(100.0, 150.0, 250.0)) {
+            val k = with.speeds.indexOfFirst { it == v }
+            val dw = with.wobble[k]!!.damping; val dn = without.wobble[k]!!.damping
+            assertTrue("bei $v km/h mit Dämpfer $dw, ohne $dn", dw > 2 * dn && dn < 0.06)
+        }
     }
 
     @Test fun cornerReachesTargetLeanWithoutCrash() {
