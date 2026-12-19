@@ -248,7 +248,9 @@ fun courseScenario(v0: Double, xFront0: Double, mTot: Double, leanLimit: ((Doubl
         val xEnd = xF + s.feature.span(s.fL) + wb
         var tc = tF
         while (tc < total && at(dist, tc) < xEnd) tc += 0.01
-        if (at(dist, tc) >= xEnd) tc += (xEnd - at(dist, tc)) / max(at(speed, tc), 3.0)
+        // Rest (oder Überschuss) des Wegs mit dem Tempo dort umrechnen: reicht die geplante Strecke nicht,
+        // läuft die Auswertung über das Streckenende hinaus, bis das Hinterrad das Hindernis hinter sich hat
+        tc += (xEnd - at(dist, tc)) / max(at(speed, tc), 3.0)
         tFeatEnd = max(tFeatEnd, tc)
     }
     val lateral = segs.any { abs(it.lean) > 0.01 }

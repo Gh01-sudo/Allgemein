@@ -1,10 +1,14 @@
 package de.k7labor.fahrwerk
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -58,8 +62,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val theme by vm.theme.collectAsState()
+            // Symbole der Systemleisten passend zum gewählten Farbschema (nicht nur zum Systemmodus)
+            val dark = when (theme) { ThemeMode.AUTO -> isSystemInDarkTheme(); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
+            DisposableEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                    navigationBarStyle = if (dark) SystemBarStyle.dark(DARK_SCRIM)
+                    else SystemBarStyle.light(LIGHT_SCRIM, DARK_SCRIM)
+                )
+                onDispose {}
+            }
             K7Theme(theme) { App(vm) }
         }
+    }
+
+    private companion object {
+        // Gleiche Abdeckung der Navigationsleiste wie die Vorgaben von enableEdgeToEdge()
+        val LIGHT_SCRIM = AndroidColor.argb(0xe6, 0xFF, 0xFF, 0xFF)
+        val DARK_SCRIM = AndroidColor.argb(0x80, 0x1b, 0x1b, 0x1b)
     }
 }
 
