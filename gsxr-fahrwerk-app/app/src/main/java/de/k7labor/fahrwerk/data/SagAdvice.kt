@@ -47,7 +47,9 @@ object SagAdvice {
             val wanted = currentPre + mm
             val capped = (Math.round(wanted * 2) / 2.0).coerceIn(-5.0, 12.0)
             newVal = capped
-            action = "${if (delta > 0) "Mehr" else "Weniger"} Vorspannung: Feder um ${fmt(abs(capped - currentPre), 1)} mm ${if (delta > 0) "zusätzlich spannen" else "entspannen"} (1 mm an der Feder ≈ ${fmt(K7.LR0, 2)} mm am Rad)." +
+            val change = abs(capped - currentPre)
+            action = if (change < 0.25) "Der Einsteller ist bereits am Ende (${fmt(currentPre, 1)} mm). Vorspannung allein reicht nicht, Feder prüfen. Für das volle Ziel wären ${fmt(wanted - currentPre, 1)} mm nötig."
+            else "${if (delta > 0) "Mehr" else "Weniger"} Vorspannung: Feder um ${fmt(change, 1)} mm ${if (delta > 0) "zusätzlich spannen" else "entspannen"} (1 mm an der Feder ≈ ${fmt(K7.LR0, 2)} mm am Rad)." +
                 (if (abs(wanted - capped) > 0.3) " Für das volle Ziel wären ${fmt(wanted - currentPre, 1)} mm nötig, außerhalb des Einstellbereichs." else "")
         }
         var note: String? = null

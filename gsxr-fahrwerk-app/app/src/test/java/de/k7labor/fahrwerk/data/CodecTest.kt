@@ -62,3 +62,12 @@ class CodecTest {
         assertTrue(capped.action.contains("außerhalb"))
     }
 }
+
+class CodecDeepNestingTest {
+    @Test fun deeplyNestedTextDoesNotCrash() {
+        val text = "{\"a\":".repeat(200_000) + "1" + "}".repeat(200_000)
+        val r = SetupCodec.parse(text, Setup.STOCK)
+        assertNull(r.setup)
+        assertTrue(r.messages.isNotEmpty())
+    }
+}
