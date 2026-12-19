@@ -155,7 +155,7 @@ class ScreenshotTest {
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(3); pump(2); shot("5c-lenkung-kennwerte")
         rule.onNodeWithText("Fahrt").performSemanticsAction(SemanticsActions.OnClick); pump(2)
         rule.onAllNodesWithText("Kurve")[0].performClick(); pump(10, 400)
-        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(1); pump(4); shot("2h-kurve")
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(3); pump(4); shot("2h-kurve")
         rule.onNodeWithText("3D").performClick(); pump(4); shot("2k-3d")
         rule.onNodeWithText("Hinten").performClick(); pump(3); shot("2l-3d-hinten")
         rule.onNodeWithText("Links").performClick(); pump(3); shot("2m-3d-links")
