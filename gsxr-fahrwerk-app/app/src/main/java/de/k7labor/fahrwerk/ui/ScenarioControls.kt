@@ -118,9 +118,33 @@ fun LabeledSlider(
     }
 }
 
-private fun paramText(d: ParamDef, v: Double) = (fmt(v, d.decimals) + " " + d.unit).trim()
+/** Eine Einstellung der Fahrsituation: Auswahl als Chips, sonst Regler (1.13). Geänderte Werte zeigen „Standard“ zum Zurücksetzen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ParamControl(vm: LabViewModel, id: ScenarioId, d: ParamDef, v: Double) {
+    val changed = abs(v - d.def) > 1e-9
+    val labels = d.labels
+    if (labels != null) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(d.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                if (changed) TextButton(onClick = { vm.setParam(id, d.key, d.def) }) { Text("Standard") }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                labels.forEachIndexed { i, l ->
+                    val x = d.min + i * d.step
+                    FilterChip(selected = abs(v - x) < 1e-9, onClick = { vm.setParam(id, d.key, x) }, label = { Text(l) })
+                }
+            }
+            if (d.hint.isNotEmpty()) BodyText(d.hint)
+        }
+    } else {
+        LabeledSlider(d.label + if (changed) " •" else "", v, d.min, d.max, d.step, d.text(v), d.hint) { vm.setParam(id, d.key, it) }
+        if (changed) TextButton(onClick = { vm.setParam(id, d.key, d.def) }, modifier = Modifier.padding(bottom = 2.dp)) { Text("Standard (${d.text(d.def)})") }
+    }
+}
 
-/** Karte „Situation einstellen“: eigene Werte je Situation, gespeichert auf dem Handy (1.5). */
+/** Karte „Situation einstellen“: eigene Werte je Situation, gespeichert auf dem Handy (1.5, 1.13 gegliedert). */
 @Composable
 fun ScenarioParamsCard(vm: LabViewModel, id: ScenarioId) {
     val all by vm.scenParams.collectAsState()
@@ -128,13 +152,17 @@ fun ScenarioParamsCard(vm: LabViewModel, id: ScenarioId) {
     if (defs.isEmpty()) return
     val p = all[id] ?: emptyMap()
     val std = isDefaultParams(id, p)
-    CollapsibleCard("Situation einstellen", if (std) "Standard" else "angepasst", initiallyOpen = false, help = Help.scenarioKey(id)) {
-        for (d in defs) {
-            val v = scenarioParam(id, p, d.key)
-            LabeledSlider(d.label, v, d.min, d.max, d.step, paramText(d, v), d.hint) { vm.setParam(id, d.key, it) }
+    val nChanged = defs.count { abs(scenarioParam(id, p, it.key) - it.def) > 1e-9 }
+    CollapsibleCard("Situation einstellen", if (std) "Standard" else "$nChanged angepasst", initiallyOpen = false, help = Help.scenarioKey(id)) {
+        val own = defs.filter { !it.common }
+        if (own.isNotEmpty()) {
+            Text("Diese Situation", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+            for (d in own) ParamControl(vm, id, d, scenarioParam(id, p, d.key))
         }
-        BodyText("Wird beim Ansehen gerechnet, aktuelles Setup und Serie mit denselben Werten. Gespeichert auf dem Handy.")
-        OutlinedButton(onClick = { vm.resetParams(id) }, enabled = !std, modifier = Modifier.padding(top = 6.dp)) { Text("Standard") }
+        Text("Tempo und Fahrbahn", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 10.dp))
+        for (d in defs.filter { it.common }) ParamControl(vm, id, d, scenarioParam(id, p, d.key))
+        BodyText("Wird beim Ansehen gerechnet, aktuelles Setup und Serie mit denselben Werten. Gespeichert auf dem Handy. Angepasste Situationen zählen nicht zum Setup-Index, der bleibt mit Standardwerten vergleichbar.")
+        OutlinedButton(onClick = { vm.resetParams(id) }, enabled = !std, modifier = Modifier.padding(top = 6.dp)) { Text("Alles auf Standard") }
     }
 }
 

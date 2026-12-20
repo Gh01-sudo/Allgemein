@@ -350,7 +350,9 @@ private fun DriveRig(vm: LabViewModel) {
         if (scen == ScenarioId.CUSTOM) {
             item { CourseBuilderCard(vm) }
             item { CourseLibraryCard(vm) }
-        } else item { ScenarioParamsCard(vm, scen) }
+        }
+        // 1.13: auch die eigene Strecke hat eigenes Tempo und eigene Fahrbahn-Haftung
+        item { ScenarioParamsCard(vm, scen) }
         if (extraBusy && !main) item { BodyText("„${scen.short}“ rechnet…", Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         item {
             SectionCard("Prüfstand-Ansicht", help = "v:gestures") {

@@ -189,6 +189,9 @@ fun BikeScene(
             val span = 2.6
             val groundY = size.height - 34.dp.toPx()
             val sc = min(size.width / span, (groundY - 10.dp.toPx()) / 1.5)
+            // Fläche zu klein (Vollbild in einem sehr niedrigen Fenster): nichts zeichnen. Sonst würden Schatten- und
+            // Himmelsverläufe mit Radius ≤ 0 gebaut, und RadialGradient wirft dann eine Ausnahme (Absturz)
+            if (sc < 1.0) return@Canvas
             val frame = BikeFrame(veh, draw)
             val m = Mapper((frame.frontAxle.x + frame.rearAxle.x) / 2, sc, size.width, groundY)
             layout.mapper = m; layout.frame = frame
@@ -214,12 +217,14 @@ fun BikeScene(
             // Beschriftung mit echten Werten
             val txt = colors.text
             val bg = if (dark) Color(0xB3121212) else Color(0xCCFFFFFF)
+            // 1.13: Bauteil-Beschriftungen nicht über die Kopfzeilen legen
+            var minY = 2f
             fun label(text: String, at: Offset, color: Color = txt, bold: Boolean = false) {
                 val t = measurer.measure(text, TextStyle(fontSize = 10.sp, color = color, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal))
                 // Text breiter als die Fläche (große Schrift, schmales Fenster): links anlegen statt leerer Bereich → Absturz
                 val tl = Offset(
                     at.x.coerceIn(2f, (size.width - t.size.width - 2f).coerceAtLeast(2f)),
-                    at.y.coerceIn(2f, (size.height - t.size.height - 2f).coerceAtLeast(2f))
+                    at.y.coerceIn(minY, (size.height - t.size.height - 2f).coerceAtLeast(minY))
                 )
                 drawRoundRect(bg, topLeft = Offset(tl.x - 3, tl.y - 1), size = Size(t.size.width + 6f, t.size.height + 2f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(6f))
                 drawText(t, topLeft = tl)
@@ -232,6 +237,7 @@ fun BikeScene(
                 }
                 var y = 4.dp.toPx()
                 for (l in head) { label(l, Offset(6.dp.toPx(), y)); y += 15.dp.toPx() }
+                minY = y + 2.dp.toPx()
             }
             // Messwerte an den Bauteilen
             val fork = scr(frame.forkCap)
@@ -242,6 +248,7 @@ fun BikeScene(
             val ra = scr(V2(frame.rearAxle.x, ground(frame.rearAxle.x)))
             label("${fmt(real.fzF / 1000, 2)} kN", Offset(fa.x - 20.dp.toPx(), fa.y + 6.dp.toPx()), colors.front)
             label("${fmt(real.fzR / 1000, 2)} kN", Offset(ra.x - 20.dp.toPx(), ra.y + 6.dp.toPx()), colors.rear)
+            minY = 2f   // Ecke oben rechts ist frei (Kopfzeilen stehen links)
             if (ghost != null) label("- - $ghostLabel", Offset(size.width - 66.dp.toPx(), 4.dp.toPx()), Color(0xFF8A8F96))
             if (exaggerated) label("Bewegung ×3 gezeichnet, Zahlen echt", Offset(6.dp.toPx(), size.height), lab.warn)
             if (zoom > 1.01f) label("Zoom ${fmt(zoom.toDouble(), 1)}×", Offset(size.width - 70.dp.toPx(), 62.dp.toPx()))

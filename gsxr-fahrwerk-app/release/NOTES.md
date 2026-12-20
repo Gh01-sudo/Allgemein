@@ -1,21 +1,17 @@
-K7 Fahrwerkslabor 1.12.0 für Android 12 bis 17
+K7 Fahrwerkslabor 1.13.0 für Android 12 bis 17
 
-Ampel: welche Einstellung ist die beste?
-- Unter jedem Einsteller (Regler und Drehknöpfe) zeigt ein Ampel-Balken, welcher Wert die beste Gesamtnote für dein Einsatzprofil bringt: Grün = beste Einstellung, Gelb = etwas schlechter, Rot = deutlich schlechter. Der Kreis ist dein aktueller Wert, das Dreieck der beste. Darunter steht, wie viele Punkte dir fehlen und welcher Wert am besten ist.
-- Die App rechnet dafür jeden sichtbaren Einsteller über seinen ganzen Bereich mit allen Fahrsituationen durch. Das läuft im Hintergrund, sobald nichts mehr verstellt wird (einige Sekunden je Einsteller). Blasse Farben heißen: wird neu gerechnet.
-- Luftdruck unter dem Richtwert ist immer rot. Im Vollbild zeigt ein farbiger Punkt neben dem Wert die Ampel.
+Fahrsituationen viel individueller einstellen
+- Jede Fahrsituation hat jetzt unter „Situation einstellen“ eigenes Tempo („wie oben“ oder 15–300 km/h) und eigene Fahrbahn-Haftung (100 % = Profil, nass etwa 65 %, Laub/Rollsplitt etwa 40 %).
+- Neue Regler je Situation: Bodenwelle mit Form (rund, Schwelle, eckig), Anzahl und Abstand; „Dabei bremsen oder Gas geben“ bei Bodenwelle, Schlagloch, Bremsrippen, Landstraße, Bahnübergang, Kante, Wellen-Serie und Kuppe; Bremsen mit Aufbauzeit, Dauer und Rippen auf der Bremsstrecke; Vollbremsung mit Aufbauzeit und Anteil vorn; Beschleunigen mit Aufbauzeit und Dauer; Kurve mit Länge und Anzahl der Wellen; Landstraße mit Straßenklasse als Auswahl und anderem Straßenabschnitt.
+- Die Karte ist gegliedert („Diese Situation“ / „Tempo und Fahrbahn“), Auswahlen als Knöpfe, jeder geänderte Wert hat „Standard“ zum Zurücksetzen. Angepasste Situationen zählen nicht zum Setup-Index, der bleibt vergleichbar.
 
-Härter oder weicher
-- Unter jedem Regler steht links, was „−“ bewirkt, und rechts, was „+“ bewirkt, z. B. „− zudrehen · härter“ und „aufdrehen · weicher +“. Orange = härter, Blau = weicher, Grau = ändert die Härte nicht (z. B. Vorspannung: Front/Heck höher oder tiefer).
-- Auch an den Drehknöpfen im Dämpfer- und Federprüfstand und im Vollbild.
+Schöneres Motorrad-Bild
+- Weicher Schatten unter Motorrad und Rädern, Glanzlichter auf Tank, Verkleidung und Heck, Bewegungsunschärfe der Speichen bei Tempo.
+- Die Beschriftungen „Gabel“ und „Heck“ überdecken die Kopfzeile nicht mehr.
 
-Mehr Erklärungen
-- „Was bewirkt das?“ unter jedem Einsteller klappt Wirkung, „Woran du es merkst“ (typische Anzeichen und in welche Richtung du drehst) und einen Praxis-Tipp auf.
-- Neue Glossar-Einträge „Härter oder weicher: was heißt das?“ und „Ampel unter den Einstellern“. Die Suche findet jetzt auch die Anzeichen.
+Enthält auch 1.12.0 (Ampel, Härter/Weicher, Erklärungen) und 1.11.0 (Vollbild, Fahrer federt mit).
 
-Enthält auch 1.11.0 (Vollbild mit Reglern im Bild, Fahrer federt mit).
+Installation: `K7-Fahrwerkslabor-1.13.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Installiert sich über 1.10.x bis 1.12.x, gespeicherte Setups und Situations-Einstellungen bleiben erhalten.
 
-Installation: `K7-Fahrwerkslabor-1.12.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Installiert sich über 1.11.x und 1.10.x, gespeicherte Setups bleiben erhalten.
-
-Prüfsumme (SHA-256) der APK: 091ea0549001d8122dea77f05bff98bc20e10050951aa09df7c9760e71601e2b
+Prüfsumme (SHA-256) der APK: f515dee5526dd1d1f11fe856c491fb0391b792c08b0f8fb93d9ded89908a8c84
 Signaturzertifikat (SHA-256): 3df05b07fef6d91752b87eefc545f59735118a8fed45dddd3c5c16b470e27bb8

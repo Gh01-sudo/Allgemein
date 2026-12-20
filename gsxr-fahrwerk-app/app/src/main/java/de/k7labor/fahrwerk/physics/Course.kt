@@ -188,8 +188,13 @@ fun plannedEndSpeed(segments: List<Segment>, v0: Double, mTot: Double): Double {
  * Baut aus Abschnitten eine Fahrsituation: Tempo- und Wegverlauf vorausplanen, Schräglagen-Übergänge
  * (ruhiger bei hohem Tempo), Hindernisse an der Stelle, an der das Vorderrad sie im Abschnitt erreicht.
  * leanLimit: größte sinnvolle Schräglage (°) je Tempo (m/s); null = Schräglagen wie eingegeben.
+ * endFromRun (1.13, Hindernis mit Bremsen oder Gas): Beginn der Auswertung aus der Fahrt statt aus dem Plan
+ * ([ScenarioDef.endX]); der Plan kennt weder die Haftung noch den Nachlauf des Fahrer-Reglers.
  */
-fun courseScenario(v0: Double, xFront0: Double, mTot: Double, leanLimit: ((Double) -> Double)?, segments: List<Segment>, hang: Double): ScenarioDef {
+fun courseScenario(
+    v0: Double, xFront0: Double, mTot: Double, leanLimit: ((Double) -> Double)?, segments: List<Segment>, hang: Double,
+    endFromRun: Boolean = false
+): ScenarioDef {
     val segs = segments.map { it.sanitized() }.take(Course.MAX_SEGMENTS)
     val phases = ArrayList<Phase>()
     phases.add(Phase(0.0, 0.5, LongMode.HOLD, 0.0, 0.0))
@@ -238,6 +243,7 @@ fun courseScenario(v0: Double, xFront0: Double, mTot: Double, leanLimit: ((Doubl
     // Hindernisse und Ende der Auswertung (Hinterrad hat das letzte Hindernis hinter sich)
     val feats = ArrayList<PlacedFeature>()
     var tFeatEnd = 0.0
+    var xFeatEnd = Double.NaN
     val wb = K7.WHEELBASE_MM / 1000
     segs.forEachIndexed { i, s ->
         if (s.feature == Feature.NONE) return@forEachIndexed
@@ -252,6 +258,7 @@ fun courseScenario(v0: Double, xFront0: Double, mTot: Double, leanLimit: ((Doubl
         // läuft die Auswertung über das Streckenende hinaus, bis das Hinterrad das Hindernis hinter sich hat
         tc += (xEnd - at(dist, tc)) / max(at(speed, tc), 3.0)
         tFeatEnd = max(tFeatEnd, tc)
+        xFeatEnd = if (xFeatEnd.isNaN()) xEnd else max(xFeatEnd, xEnd)
     }
     val lateral = segs.any { abs(it.lean) > 0.01 }
     val tEnd = if (feats.isEmpty()) total else max(tFeatEnd, 1.0)
@@ -265,10 +272,15 @@ fun courseScenario(v0: Double, xFront0: Double, mTot: Double, leanLimit: ((Doubl
         for (r in ramps) { if (t >= r.t0) l = r.from + smooth((t - r.t0) / r.dur) * (r.to - r.from) else break }
         l
     }
+    // Ende aus der Fahrt: geplantes Ende nur als Obergrenze der Rechendauer (mit Reserve: bei wenig Haftung zieht das
+    // Motorrad schwächer an, und nach dem Bremsziel hält der Fahrer eher etwas weniger als die geplanten 5 m/s)
+    val endX = if (endFromRun && feats.isNotEmpty()) xFeatEnd else Double.NaN
     return ScenarioDef(
-        road = enveloped(road), tEnd = tEnd, lean = lean, lateral = lateral, tSim = max(total, tEnd) + 0.8,
+        road = enveloped(road), tEnd = tEnd, lean = lean, lateral = lateral,
+        tSim = if (endX.isNaN()) max(total, tEnd) + 0.8 else max(total, tEnd * 1.5 + 1.0) + 0.8,
         phases = phases, hang = hang,
         // Abweichung von der Soll-Schräglage erst werten, wenn der Übergang 0,5 s vorbei ist
-        scored = { t -> ramps.none { t >= it.t0 && t < it.t0 + it.dur + 0.5 } }
+        scored = { t -> ramps.none { t >= it.t0 && t < it.t0 + it.dur + 0.5 } },
+        endX = endX, stopAfterEnd = { te -> max(total, te) + 0.8 }
     )
 }

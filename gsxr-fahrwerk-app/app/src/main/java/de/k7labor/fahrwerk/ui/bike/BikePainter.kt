@@ -192,7 +192,7 @@ private fun DrawScope.tyrePath(m: Mapper, axle: V2, r: Double, ground: (Double) 
     return p
 }
 
-private fun DrawScope.wheel(m: Mapper, c: BikeColors, axle: V2, r: Double, rot: Double, front: Boolean, ground: (Double) -> Double, tech: Boolean) {
+private fun DrawScope.wheel(m: Mapper, c: BikeColors, axle: V2, r: Double, rot: Double, front: Boolean, ground: (Double) -> Double, tech: Boolean, blur: Float = 0f) {
     val alpha = if (tech) 0.55f else 1f
     drawPath(tyrePath(m, axle, r, ground), c.tyre.copy(alpha = alpha))
     // Flanke und Profilrillen (drehen sich mit)
@@ -208,6 +208,14 @@ private fun DrawScope.wheel(m: Mapper, c: BikeColors, axle: V2, r: Double, rot: 
     drawCircle(c.rim.copy(alpha = alpha), radius = m.len(rim), center = m.p(axle))
     drawCircle(c.accent.copy(alpha = alpha), radius = m.len(rim - 0.006), center = m.p(axle), style = Stroke(m.len(0.004)))
     drawCircle(Color(0xFF0D0D0D).copy(alpha = alpha), radius = m.len(rim - 0.018), center = m.p(axle))
+    // 1.13: Bewegungsunschärfe der Speichen bei Tempo (Nachbilder gegen die Drehrichtung, blasser)
+    if (blur > 0.01f) for (k in 1..3) {
+        val back = rot + k * 0.11 * blur
+        for (j in 0 until 3) for (sgn in listOf(-1, 1)) {
+            val a = back + 2 * PI * j / 3 + sgn * 0.09
+            drawLine(c.rim.copy(alpha = alpha * blur * (0.35f - k * 0.08f)), m.p(axle.x + 0.05 * cos(a - sgn * 0.12), axle.z + 0.05 * sin(a - sgn * 0.12)), m.p(axle.x + (rim - 0.02) * cos(a), axle.z + (rim - 0.02) * sin(a)), m.len(0.022), StrokeCap.Round)
+        }
+    }
     // Speichen: 3 Doppelspeichen
     for (j in 0 until 3) for (sgn in listOf(-1, 1)) {
         val a = rot + 2 * PI * j / 3 + sgn * 0.09
@@ -269,9 +277,20 @@ fun DrawScope.drawBike(f: BikeFrame, m: Mapper, c: BikeColors, o: SceneOptions, 
     val rotR = -f.st.x / veh.rr
     val bodyAlpha = if (tech) 0.16f else 1f
 
-    // Schatten
+    // 1.13: Bewegungsunschärfe der Räder ab etwa 10 km/h, voll ab 60 km/h (nicht in der Technik-Ansicht)
+    val blur = if (tech) 0f else ((f.st.speedKmh - 10) / 50).coerceIn(0.0, 1.0).toFloat()
+    // Schatten: weich auslaufend, unter den Rädern dunkler
     val sh = m.p(f.cg.x, ground(f.cg.x))
-    drawOval(Color(0x40000000), topLeft = Offset(sh.x - m.len(0.85), sh.y - m.len(0.11) - m.len(0.02)), size = Size(m.len(1.7), m.len(0.05)))
+    val shW = m.len(0.95); val shH = m.len(0.06)
+    val shY = sh.y - m.len(0.11) - m.len(0.005)
+    drawOval(
+        Brush.radialGradient(listOf(Color(0x59000000), Color(0x26000000), Color.Transparent), center = Offset(sh.x, shY + shH / 2), radius = shW),
+        topLeft = Offset(sh.x - shW, shY), size = Size(2 * shW, shH)
+    )
+    for (ax in listOf(f.frontAxle, f.rearAxle)) {
+        val g = m.p(ax.x, ground(ax.x))
+        drawOval(Brush.radialGradient(listOf(Color(0x66000000), Color.Transparent), center = g, radius = m.len(0.22)), topLeft = Offset(g.x - m.len(0.22), g.y - m.len(0.03)), size = Size(m.len(0.44), m.len(0.06)))
+    }
 
     // ---- Auspuff ----
     val header = smooth(listOf(B(1.18, 0.62), B(1.17, 0.40), B(1.07, 0.25), B(0.72, 0.22), B(0.53, 0.28), B(0.44, 0.45), B(0.34, 0.60)), closed = false)
@@ -279,7 +298,7 @@ fun DrawScope.drawBike(f: BikeFrame, m: Mapper, c: BikeColors, o: SceneOptions, 
     drawPath(header, Color(0x33FFFFFF), style = Stroke(m.len(0.012), cap = StrokeCap.Round))
 
     // ---- Hinterrad, Schwinge, Kette, Federbein ----
-    wheel(m, c, f.rearAxle, veh.rr, rotR, false, ground, tech)
+    wheel(m, c, f.rearAxle, veh.rr, rotR, false, ground, tech, blur)
     val sa = (f.rearAxle - f.pivot).norm(); val nUp = V2(-sa.z, sa.x).let { if (it.z < 0) it * -1.0 else it }
     // Bremssattel hinten unter der Schwinge
     val aSa = BikeFrame.angleOf(f.pivot - f.rearAxle)
@@ -349,7 +368,7 @@ fun DrawScope.drawBike(f: BikeFrame, m: Mapper, c: BikeColors, o: SceneOptions, 
     drawLine(c.metalDark, B(0.42, 0.43), B(0.50, 0.40), m.len(0.012), StrokeCap.Round)
 
     // ---- Gabel und Vorderrad ----
-    wheel(m, c, f.frontAxle, veh.rf, rotF, true, ground, tech)
+    wheel(m, c, f.frontAxle, veh.rf, rotF, true, ground, tech, blur)
     // Kotflügel vorn (an der Gabel)
     run {
         val p = Path(); val n = 12
@@ -430,6 +449,12 @@ fun DrawScope.drawBike(f: BikeFrame, m: Mapper, c: BikeColors, o: SceneOptions, 
         for (j in 0 until 3) drawLine(Color(0x88000000), B(1.24 - j * 0.03, 0.80 - j * 0.025), B(1.13 - j * 0.03, 0.72 - j * 0.025), m.len(0.008), StrokeCap.Round)
         drawCircle(c.metalDark, radius = m.len(0.02), center = B(0.93, 0.995))
         drawLine(Color(0x55FFFFFF), B(1.05, 0.95), B(0.80, 0.975), m.len(0.008), StrokeCap.Round)
+        // 1.13: Glanzlichter auf Lack (Tank, Verkleidung, Heck) für mehr Tiefe
+        drawPath(smooth(listOf(B(1.08, 0.925), B(0.96, 0.985), B(0.80, 0.975), B(0.70, 0.90)), closed = false), Color(0x40FFFFFF), style = Stroke(m.len(0.022), cap = StrokeCap.Round))
+        drawPath(smooth(listOf(B(1.46, 0.88), B(1.36, 0.96), B(1.23, 0.955), B(1.10, 0.90)), closed = false), Color(0x38FFFFFF), style = Stroke(m.len(0.018), cap = StrokeCap.Round))
+        drawPath(smooth(listOf(B(0.55, 0.735), B(0.33, 0.76), B(0.12, 0.845), B(-0.08, 0.92)), closed = false), Color(0x30FFFFFF), style = Stroke(m.len(0.012), cap = StrokeCap.Round))
+        // Schatten unter der Verkleidungskante (Bauchseite dunkler)
+        drawPath(smooth(listOf(B(1.30, 0.50), B(1.15, 0.36), B(1.00, 0.31), B(0.90, 0.37)), closed = false), Color(0x33000000), style = Stroke(m.len(0.03), cap = StrokeCap.Round))
     }
     // Scheinwerfer, Scheibe, Rücklicht
     val lamp = poly(1.40 to 0.845, 1.475 to 0.80, 1.47 to 0.865, 1.415 to 0.885)
