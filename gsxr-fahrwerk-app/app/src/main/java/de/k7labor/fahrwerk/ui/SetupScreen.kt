@@ -93,7 +93,7 @@ fun SetupScreen(vm: LabViewModel) {
             }
         }
         if (selected != null) item {
-            PartPanel(selected, sim.veh, state, st, { k, v -> vm.set(k, v) }, { k, d -> vm.step(k, d) })
+            PartPanel(selected, sim.veh, state, st, { k, v -> vm.set(k, v) }, { k, d -> vm.step(k, d) }) { c -> AmpelMini(vm, c, st[c.key]) }
         }
         for (g in Group.entries) {
             item(key = g.name) {
@@ -104,7 +104,7 @@ fun SetupScreen(vm: LabViewModel) {
                 CollapsibleCard(g.title, tag, initiallyOpen = g != Group.SPRING, help = help) {
                     if (g == Group.FORK || g == Group.SHOCK) BodyText("Klicks und Umdrehungen zählst du immer ab „ganz zu“ (im Uhrzeigersinn bis Anschlag, nicht mit Gewalt). Werte mit „unsicher“ sind Serienwerte, bei denen sich die Quellen widersprechen. ⓘ erklärt jeden Einsteller.")
                     if (g == Group.SPRING) BodyText("Nur zum Ausprobieren: andere Federn kosten Geld und Werkstattzeit. Vor dem Kauf Durchhang messen.")
-                    for (c in items) ControlRow(c, st[c.key], c.key in Content.UNSURE_STOCK, { vm.set(c.key, it) }, { vm.step(c.key, it) })
+                    for (c in items) ControlRow(c, st[c.key], c.key in Content.UNSURE_STOCK, { vm.set(c.key, it) }, { vm.step(c.key, it) }) { AmpelFor(vm, c, st[c.key]) }
                 }
             }
         }

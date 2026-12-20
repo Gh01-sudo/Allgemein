@@ -40,8 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,7 +98,52 @@ fun HelpSheet(key: String, onDismiss: () -> Unit, onGlossary: (String) -> Unit) 
 private fun HelpBody(e: HelpEntry) {
     if (e.what.isNotBlank()) Text(e.what, style = MaterialTheme.typography.bodyLarge)
     if (e.effect.isNotBlank()) HelpBox("Wirkung", e.effect, MaterialTheme.colorScheme.primaryContainer)
+    directionText(e.key)?.let { HelpBox("Richtung", it, MaterialTheme.colorScheme.surfaceContainerHigh) }
+    // Nicht „drehen“: auch Luftdruck, Federn, Ölstand und Temperaturen haben Anzeichen
+    Help.signs[e.key]?.let { HelpBox("Woran du es merkst", it, LocalLabColors.current.warn.copy(alpha = 0.12f)) }
     if (e.tip.isNotBlank()) HelpBox("Praxis-Tipp", e.tip, LocalLabColors.current.good.copy(alpha = 0.14f))
+}
+
+/** „−“ und „+“ eines Einstellers als Satz (1.12), null für Begriffe ohne Einsteller. */
+fun directionText(helpKey: String): String? {
+    if (!helpKey.startsWith("c:")) return null
+    val d = de.k7labor.fahrwerk.physics.Directions.of(helpKey.removePrefix("c:")) ?: return null
+    return "− : ${d.minus}\n+ : ${d.plus}"
+}
+
+/**
+ * Aufklappbare Kurz-Erklärung unter einem Einsteller (1.12): Wirkung und Anzeichen direkt am Regler,
+ * ohne das Erklärblatt zu öffnen.
+ */
+@Composable
+fun ControlExplain(key: String) {
+    val hk = "c:$key"
+    val e = Help[hk] ?: return
+    var open by rememberSaveable(key) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        // Wie CollapsibleCard: als Knopf mit Zustand ansagen, ohne das Pfeilzeichen vorzulesen
+        Text(
+            if (open) "Erklärung ausblenden ⌃" else "Was bewirkt das? ⌄",
+            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.clickable(role = Role.Button, onClickLabel = if (open) "zuklappen" else "aufklappen") { open = !open }
+                .semantics {
+                    contentDescription = if (open) "Erklärung ausblenden" else "Was bewirkt das?"
+                    stateDescription = if (open) "offen" else "zu"
+                }
+                .padding(vertical = 6.dp)
+        )
+        if (open) {
+            if (e.effect.isNotBlank()) Text(e.effect, style = MaterialTheme.typography.bodyMedium)
+            Help.signs[hk]?.let {
+                Text("Woran du es merkst", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                Text(it, style = MaterialTheme.typography.bodyMedium)
+            }
+            if (e.tip.isNotBlank()) {
+                Text("Praxis-Tipp", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                Text(e.tip, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
 }
 
 @Composable

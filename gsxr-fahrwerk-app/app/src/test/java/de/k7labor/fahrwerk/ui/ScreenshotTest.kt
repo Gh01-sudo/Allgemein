@@ -7,6 +7,8 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +22,9 @@ import de.k7labor.fahrwerk.MoreTab
 import de.k7labor.fahrwerk.physics.ScenarioId
 import de.k7labor.fahrwerk.physics.Checks
 import org.junit.Rule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -81,6 +86,20 @@ class ScreenshotTest {
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(0); pump(2); shot("1a-cockpit-aenderung")
         nav(Tab.SETUP); shot("0-aenderung")
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(2); shot("0b-aenderung-einsteller")
+        // 1.12: Richtungs-Beschriftung und aufklappbare Erklärung am Einsteller
+        rule.onAllNodesWithText("Was bewirkt das? ⌄").onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pump(2)
+        rule.onAllNodesWithText("Woran du es merkst").onFirst().assertExists(); shot("0c-erklaerung")
+        // 1.12: Ampel unter den sichtbaren Einstellern (rechnet im Hintergrund, sobald die Hauptrechnung fertig ist)
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(2)
+        for (i in 0 until 400) {
+            pump(1, 300)
+            if (vm.sweeps.value.size >= 2 && vm.sweepBusy.value == null) break
+        }
+        pump(2)
+        shot("0d-ampel")
+        org.junit.Assert.assertTrue("Ampel nicht gerechnet", vm.sweeps.value.isNotEmpty())
+        println("AMPEL keys=" + vm.sweeps.value.keys)
+        rule.onAllNodes(hasContentDescription("Ampel ", substring = true), useUnmergedTree = true).onFirst().assertExists()
         rule.runOnUiThread { vm.setTheme(de.k7labor.fahrwerk.data.ThemeMode.DARK) }; pump(2); shot("17-einstellen-dunkel")
         nav(Tab.COCKPIT); shot("16-cockpit-dunkel")
         rule.runOnUiThread { vm.setTheme(de.k7labor.fahrwerk.data.ThemeMode.AUTO); vm.loadStock() }; pump(2)
@@ -128,10 +147,17 @@ class ScreenshotTest {
         org.junit.Assert.assertSame(before, vm.prevRun.value)
         org.junit.Assert.assertTrue(vm.changes.value.toString(), vm.changes.value.any { it.contains("6 → 3") })
         rule.onNodeWithText("Hier verstellen", substring = true).assertExists()
-        rule.onNodeWithText("Note", substring = true).assertExists()
+        rule.onNode(androidx.compose.ui.test.hasText("Note", substring = true) and !androidx.compose.ui.test.hasClickAction()).assertExists()  // Deltaleiste; Ampeltexte sind antippbar
         shot("18-pruefstand-oben")
         scrollTo(4); shot("18a-pruefstand-vorher")
         scrollTo(5); shot("18b-messwerte-delta")
+        // 1.11: Vollbild mit Einsteller im Bild
+        rule.onNode(hasContentDescription("Vollbild")).performClick(); pump(4)
+        rule.onNode(hasContentDescription("Vollbild schließen")).assertExists()
+        org.junit.Assert.assertTrue(vm.fullSim.value)
+        shot("19-vollbild")
+        rule.onNode(hasContentDescription("Vollbild schließen")).performClick(); pump(2)
+        org.junit.Assert.assertFalse(vm.fullSim.value)
 
         // Rückgängig ist ein eigener Vorgang, auch gleich nach dem Verstellen: „Vorher“ wird der Stand mit 3,
         // die Leiste bietet den Weg zurück an (sonst verschwände sie und 3 wäre verloren)
@@ -169,7 +195,18 @@ class ScreenshotTest {
         scrollTo(6); shot("11f-vergleich")
         scrollTo(13); shot("11c-rahmen-fahrer")
         scrollTo(14); shot("11d-gas-bremse")
-        rule.runOnUiThread { vm.resetParams(ScenarioId.CHICANE); vm.scenario.value = ScenarioId.CUSTOM }
+        // 1.13: neue Einstellungen je Situation (Form als Auswahl, eigenes Tempo)
+        rule.runOnUiThread { vm.resetParams(ScenarioId.CHICANE); vm.scenario.value = ScenarioId.BUMP; vm.setParam(ScenarioId.BUMP, "shape", 2.0); vm.setParam(ScenarioId.BUMP, "vk", 120.0) }
+        waitExtra(ScenarioId.BUMP)
+        scrollTo(3)
+        if (rule.onAllNodesWithText("Diese Situation").fetchSemanticsNodes().isEmpty()) { rule.onNodeWithText("Situation einstellen").performClick(); pump(2) }
+        rule.onNodeWithText("Schwelle").assertExists()
+        shot("11g-bodenwelle-regler")
+        // die Karte ist länger als der Bildschirm: bis zu ihrem Ende scrollen statt zum nächsten Eintrag
+        // performScrollToNode wartet auf Ruhe, die bei laufender Ampel-Rechnung nie kommt: von Hand wischen
+        repeat(2) { rule.onNode(hasScrollToIndexAction()).performTouchInput { swipeUp() }; pump(2) }
+        shot("11h-tempo-fahrbahn")
+        rule.runOnUiThread { vm.resetParams(ScenarioId.BUMP); vm.scenario.value = ScenarioId.CUSTOM }
         waitExtra(ScenarioId.CUSTOM)
         scrollTo(3); shot("13-baukasten")
         rule.onNodeWithText("Abschnitt 2").performClick(); pump(2); shot("13a-abschnitt")

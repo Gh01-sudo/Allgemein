@@ -98,6 +98,8 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
     fun setCalm(v: Boolean) { _calm.value = v; store.saveCalm(v) }
 
     val tab = MutableStateFlow(Tab.COCKPIT)
+    /** Prüfstand im Vollbild (1.11): App-Leisten und Register ausgeblendet. */
+    val fullSim = MutableStateFlow(false)
     val moreTab = MutableStateFlow(MoreTab.LIBRARY)
     val scenario = MutableStateFlow(ScenarioId.BUMP)
 
@@ -272,6 +274,57 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
         while (stockExtra.size > 1 && (stockExtra.size > 12 || total > STOCK_CACHE_SAMPLES)) {
             total -= eldest.next().trace.t.size
             eldest.remove()
+        }
+    }
+
+    // --- Ampel unter den Einstellern (1.12) ---
+    private val _sweeps = MutableStateFlow<Map<String, de.k7labor.fahrwerk.physics.Sweep>>(emptyMap())
+    /** Letzte Ampel je Einsteller. Gilt nur, solange [de.k7labor.fahrwerk.physics.Sweep.matches] passt, sonst wird sie neu gerechnet. */
+    val sweeps = _sweeps.asStateFlow()
+    /** Einsteller, deren Ampel gerade auf dem Bildschirm steht (Zähler, weil ein Einsteller zweimal sichtbar sein kann). */
+    private val sweepWanted = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private val _sweepBusy = MutableStateFlow<String?>(null)
+    /** Einsteller, dessen Ampel gerade rechnet, oder null. */
+    val sweepBusy = _sweepBusy.asStateFlow()
+
+    fun wantSweep(key: String) = sweepWanted.update { it + (key to ((it[key] ?: 0) + 1)) }
+    fun unwantSweep(key: String) = sweepWanted.update { m ->
+        val n = (m[key] ?: 0) - 1
+        if (n <= 0) m - key else m + (key to n)
+    }
+
+    init {
+        // Ampel: rechnet nacheinander die sichtbaren Einsteller, deren Ampel nicht mehr zum Setup passt.
+        // Läuft erst, wenn die Hauptrechnung fertig ist, damit das Bild beim Verstellen nicht langsamer wird.
+        viewModelScope.launch {
+            combine(_setup, _speed, sweepWanted, _busy, _extraBusy) { s, v, w, b, eb -> Triple(s, v, w.keys.toList()) to (b || eb) }
+                .debounce(SWEEP_DEBOUNCE_MS)
+                .collectLatest { (t, mainBusy) ->
+                    val (s, v, keys) = t
+                    if (mainBusy) return@collectLatest
+                    val job = currentCoroutineContext()[Job]
+                    // Sofort aufhören, sobald wieder verstellt wird oder die Hauptrechnung läuft. Auf collectLatest allein
+                    // ist hier kein Verlass: debounce reicht den neuen Stand erst nach der Ruhepause weiter, also erst nach
+                    // der Hauptrechnung. Bis dahin nähme die Ampel fürs alte Setup der Hauptrechnung die Kerne weg.
+                    val cancelled = {
+                        job?.isActive == false || _busy.value || _extraBusy.value || _setup.value != s || _speed.value != v
+                    }
+                    try {
+                        for (k in keys) {
+                            if (!Controls.byKey.containsKey(k)) continue
+                            if (_sweeps.value[k]?.matches(s, v) == true) continue
+                            if (cancelled()) return@collectLatest
+                            _sweepBusy.value = k
+                            val sw = withContext(Dispatchers.Default) { de.k7labor.fahrwerk.physics.Ampel.sweep(s, v, k, cancelled) }
+                                ?: return@collectLatest
+                            // Fertige Ampel behalten: ob sie zum dann gültigen Setup passt, prüft Sweep.matches
+                            _sweeps.update { it + (k to sw) }
+                            if (cancelled()) return@collectLatest
+                        }
+                    } finally {
+                        _sweepBusy.value = null
+                    }
+                }
         }
     }
 
@@ -563,6 +616,8 @@ class LabViewModel(app: Application) : AndroidViewModel(app) {
         const val STOCK_CACHE_SAMPLES = 200_000L
         /** Wartezeit nach der letzten Änderung, bevor gerechnet wird (1.8: 180 / 200 ms). */
         const val MAIN_DEBOUNCE_MS = 60L
+        /** Ampel erst rechnen, wenn eine Weile nichts verstellt wurde (1.12). */
+        const val SWEEP_DEBOUNCE_MS = 400L
         const val EXTRA_DEBOUNCE_MS = 60L
     }
 }

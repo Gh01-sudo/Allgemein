@@ -66,6 +66,17 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
     var cpH = K7.AERO_CP[1]
     /** Verschiebung des Fahrerschwerpunkts (m) gegenüber der Grundhaltung, x nach vorn, z nach oben. */
     var riderDx = 0.0
+    /**
+     * Fahrer federt senkrecht gegenüber dem Sitz (1.11): Auslenkung (m, + = nach oben), Geschwindigkeit und
+     * Relativbeschleunigung. Das Modell rechnet die Maschine mit dem Fahrer als fester Last; die Rückwirkung des
+     * federnden Fahrers kommt als Kraft −m·a_rel am Sitz dazu (aus dem letzten Schritt, 0,2 ms Versatz).
+     */
+    var bob = 0.0
+    var bobV = 0.0
+    private var bobA = 0.0
+    private val mBob = K7.RIDER_BOB_SHARE * veh.st.rider
+    private val kBob = mBob * (2 * PI * K7.RIDER_BOB_HZ).let { it * it }
+    private val cBob = 2 * K7.RIDER_BOB_ZETA * sqrt(kBob * mBob)
     var riderDz = 0.0
     /** Haftungsanteil der Seitenkraft vorn/hinten aus dem Kurvenmodell (Reibungsellipse). */
     var latUseF = 0.0
@@ -168,6 +179,12 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
         clearJ(); jx[0] = 1.0; jz[1] = 1.0; jx[2] = -wcz; jz[2] = wcx
         addMass(v.mS, -thd * thd * wcx, -thd * thd * wcz, g)
         m[2][2] += v.iS
+        // Rückwirkung des federnden Fahrers am Sitz (1.11), im Gleichgewicht null
+        if (!static && mBob > 0) {
+            val sx = c * v.seatX - s * v.seatZ; val sz = s * v.seatX + c * v.seatZ
+            clearJ(); jx[0] = 1.0; jz[1] = 1.0; jx[2] = -sz; jz[2] = sx
+            addForce(0.0, -mBob * bobA)
+        }
 
         // --- Vorderrad (gleitet entlang der Gabelachse, Gabel biegt sich längs um bend) ---
         val bfx = v.afX + v.u0x * (q[3] - sRef) + v.u0z * bend
@@ -360,6 +377,16 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
             oilFacF = oilDampingFactor(oilF)
             oilFacR = oilDampingFactor(oilR)
         }
+        // Fahrer auf dem Sitz: senkrechte Beschleunigung des Sitzpunkts treibt die Feder-Dämpfer-Masse an
+        if (mBob > 0) {
+            val th = q[2]; val thd = qd[2]
+            val sx = cos(th) * veh.seatX - sin(th) * veh.seatZ
+            val sz = sin(th) * veh.seatX + cos(th) * veh.seatZ
+            val aSeat = qdd[1] + qdd[2] * sx - thd * thd * sz
+            bobA = (-kBob * bob - cBob * bobV) / mBob - aSeat
+            bobV += bobA * dt
+            bob += bobV * dt
+        }
         for (i in 0 until 5) {
             qd[i] += qdd[i] * dt
             q[i] += qd[i] * dt
@@ -398,6 +425,7 @@ class Sim(val veh: Vehicle, val road: Road, var mu: Double, val lockX: Boolean =
     fun settleStatic(): Boolean {
         q[0] = 0.0; q[1] = veh.pivotZ - 0.012; q[2] = 0.0; q[3] = sRef; q[4] = veh.phiRef
         qd.fill(0.0)
+        bob = 0.0; bobV = 0.0; bobA = 0.0
         val brk = brakeF; val brR = brakeR; val drv = drive
         brakeF = 0.0; brakeR = 0.0; drive = 0.0
         val n = 4

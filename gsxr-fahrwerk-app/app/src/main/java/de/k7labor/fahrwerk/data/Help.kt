@@ -39,6 +39,10 @@ object Help {
             "Dämpfung beim Einfedern. Low-Speed wirkt bei langsamen Bewegungen (Bremsen, Gas, lange Wellen), High-Speed bei schnellen Schlägen (Kanten, Schlaglöcher).",
             "Mehr Druckstufe gibt mehr Halt und Rückmeldung, aber weniger Komfort.",
             ""),
+        HelpEntry("firmsoft", HelpCat.BASICS, "Härter oder weicher: was heißt das?",
+            "Härter heißt: Bei derselben Welle bewegt sich das Motorrad weniger, dafür kommt mehr Kraft beim Fahrer und am Reifen an. Weicher heißt das Gegenteil. Unter jedem Regler und Drehknopf steht, was „−“ und was „+“ bewirkt. Orange ist die härtere Seite, Blau die weichere, Grau heißt: ändert die Härte nicht.",
+            "Vor allem drei Dinge machen ein Fahrwerk härter oder weicher. Die Dämpfung (Klicks und Umdrehungen): Zudrehen bremst die Bewegung stärker, wirkt aber nur, solange sich das Fahrwerk bewegt; kaltes Dämpferöl dämpft zusätzlich fester. Die Federhärte: lässt sich nur durch Federtausch ändern; mehr Öl in der Gabel macht nur das Ende des Federwegs straffer. Der Luftdruck: mehr Druck macht den Reifen selbst härter. Die Vorspannung dagegen ändert die Federhärte nicht. Sie verschiebt nur, wie hoch Front oder Heck stehen (Durchhang). Darum steht dort „höher“ oder „tiefer“ statt härter oder weicher.",
+            "Immer nur einen Einsteller auf einmal ändern und in kleinen Schritten (2 Klicks oder ¼ Umdrehung). Im Prüfstand siehst du sofort, was sich ändert."),
         HelpEntry("clicks", HelpCat.BASICS, "Klicks und Umdrehungen zählen",
             "Einsteller immer zuerst vorsichtig im Uhrzeigersinn bis zum Anschlag drehen (ganz zu), dann die Klicks oder Umdrehungen zurück zählen.",
             "So sind Angaben vergleichbar, egal wo der Einsteller vorher stand.",
@@ -303,6 +307,10 @@ object Help {
             "Wähle aus, was dir beim Fahren auffällt. Die App schlägt passende Änderungen vor.",
             "Immer nur eine Sache auf einmal ändern und danach Probe fahren.",
             ""),
+        HelpEntry("v:ampel", HelpCat.VIEW, "Ampel unter den Einstellern",
+            "Unter jedem Einsteller (Regler und Drehknopf; nicht bei Beladung und Temperaturen) zeigt ein farbiger Balken, welcher Wert die beste Gesamtnote (Setup-Index) für dein Einsatzprofil bringt. Dafür rechnet die App den Einsteller über seinen ganzen Bereich durch (bis zu 9 Werte plus der aktuelle, beim Luftdruck auch der Richtwert), jedes Mal mit allen Fahrsituationen. Alle anderen Einstellungen bleiben dabei, wie sie sind. Unter den Drehknöpfen steht die Ampel in Kurzform.",
+            "Grün: höchstens 1 Punkt (bei Einstellern mit wenig Einfluss entsprechend weniger) unter dem besten Wert. Gelb: etwas schlechter. Rot: deutlich schlechter. Der Kreis ist dein aktueller Wert, das kleine Dreieck der beste. Ändert ein Einsteller die Note kaum, ist alles grün. Luftdruck unter dem Richtwert ist immer rot, weil das Modell Überhitzung und Verschleiß nicht kennt. Die Ampel rechnet im Hintergrund, sobald nichts mehr verstellt wird; blasse Farben heißen: wird gerade neu gerechnet.",
+            "Die Ampel gilt für einen Einsteller allein. Wer mehrere nacheinander auf Grün stellt, sollte danach die ersten noch einmal prüfen, weil sich Einsteller gegenseitig beeinflussen. Und: Es ist ein Modell. Am Motorrad immer in kleinen Schritten probieren."),
         HelpEntry("v:help", HelpCat.VIEW, "Hilfe in der App",
             "ⓘ antippen oder ein Element lange drücken zeigt eine Erklärung. Das Fragezeichen oben öffnet dieses Glossar mit Suche.",
             "",
@@ -321,6 +329,27 @@ object Help {
         )
     }
 
+    /** Woran du merkst, dass du an einem Einsteller drehen solltest, und in welche Richtung (1.12). */
+    val signs: Map<String, String> = mapOf(
+        "c:fPre" to "Durchhang vorn größer als das Zielfenster, Front taucht im Stand und beim Bremsen sehr tief ein: mehr Vorspannung (−, weniger Ringe sichtbar). Durchhang zu klein, Front steht stelzig hoch, lenkt träge ein: weniger Vorspannung (+).",
+        "c:fReb" to "Front wippt nach Wellen nach, fühlt sich schwammig an, Lenkung wird beim Rausbeschleunigen unruhig: zudrehen (−). Front wird über mehrere Wellen hintereinander immer härter, Vorderrad stempelt und verliert Haftung: aufdrehen (+).",
+        "c:fLS" to "Gabel taucht beim Anbremsen schnell und tief weg, wenig Rückmeldung beim Einlenken: zudrehen (−). Front wirkt auf langen Wellen hölzern, Vorderrad springt beim Bremsen auf welliger Straße: aufdrehen (+).",
+        "c:fHS" to "Gabel schlägt bei Kanten und Schlaglöchern durch (harter Stoß am Ende des Federwegs): zudrehen (−). Kurze, harte Schläge kommen spitz in den Lenker, Front versetzt auf Querfugen: aufdrehen (+).",
+        "c:fProt" to "Motorrad lenkt träge ein und will in der Kurve nach außen: Gabel weiter durchstecken (+). Unruhig oder pendelt bei hohem Tempo: zurück (−).",
+        "c:fOil" to "Gabel schlägt am Ende durch, obwohl Vorspannung und Druckstufe passen: mehr Öl (+). Gabel nutzt den Federweg nie ganz und wird zum Ende hin hart: weniger Öl (−).",
+        "c:rPre" to "Durchhang hinten größer als das Zielfenster, Heck sackt beim Gasgeben weit ein, Motorrad schiebt aus der Kurve über die Front nach außen: mehr Vorspannung (+). Durchhang zu klein, Heck steht hoch und Hinterrad findet wenig Traktion: weniger Vorspannung (−).",
+        "c:rReb" to "Heck pumpt nach Wellen und beim Gasgeben nach: zudrehen (−). Heck sackt über mehrere Wellen ab, Hinterrad rutscht oder stempelt auf welliger Straße: aufdrehen (+).",
+        "c:rLS" to "Heck sackt beim Beschleunigen aus der Kurve stark ein, das Motorrad schiebt nach außen: zudrehen (−). Heck fühlt sich auf langen Wellen hart an, wenig Traktion beim Gasgeben auf schlechter Straße: aufdrehen (+).",
+        "c:rHS" to "Heck schlägt bei Schlaglöchern durch: zudrehen (−). Kurze Schläge kommen hart im Kreuz an, Hinterrad springt über Kanten: aufdrehen (+).",
+        "c:rShim" to "Motorrad lenkt träge ein und will eine weite Linie fahren: Heck höher (+). Nervös oder pendelt bei hohem Tempo: Heck tiefer (−).",
+        "c:pF" to "Lenkung unpräzise, Vorderreifen wird sehr heiß oder schmiert: mehr Druck (+). Vorderrad springt auf welliger Straße: etwas weniger Druck (−). Nie unter die Angabe im Handbuch oder des Reifenherstellers gehen.",
+        "c:pR" to "Hinterreifen wird sehr heiß, Heck wirkt schwammig, besonders mit Sozius oder Gepäck: mehr Druck (+). Hinterrad springt auf welliger Straße: etwas weniger Druck (−). Nie unter die Angabe im Handbuch oder des Reifenherstellers gehen.",
+        "c:kF" to "Der Durchhang vorn kommt mit der Vorspannung allein nicht ins Zielfenster: zu viel Durchhang heißt härtere Feder (+), zu wenig heißt weichere Feder (−).",
+        "c:kR" to "Für den richtigen Durchhang hinten braucht es mehr als etwa 10 mm Vorspannung: härtere Feder (+). Schon ohne Vorspannung zu wenig Durchhang: weichere Feder (−).",
+        "c:tOil" to "Morgens hart und bockig, nach vielen schnellen Runden schwammig und das Heck pumpt (Fading): Das liegt oft an der Öltemperatur, nicht an den Klicks. Hier die echte Öltemperatur einstellen (−/+) und im Prüfstand vergleichen, bevor du an den Einstellern drehst.",
+        "c:tT" to "Rutscht in den ersten Kurven früh weg, obwohl du fährst wie sonst: Reifen noch kalt. Baut nach vielen schnellen Runden Grip ab und schmiert: Reifen zu heiß (über etwa 75 °C). Hier die echte Reifentemperatur einstellen (−/+), dann zeigt der Prüfstand den Unterschied."
+    )
+
     /** Alle Einträge in Glossar-Reihenfolge (nach Bereich). */
     val all: List<HelpEntry> = (fixed + scenarios).sortedBy { it.cat.ordinal }
 
@@ -330,10 +359,10 @@ object Help {
 
     fun scenarioKey(id: ScenarioId) = "s:" + id.name
 
-    /** Suche in Titel und Texten, ohne Groß-/Kleinschreibung. */
+    /** Suche in Titel und Texten (auch „Woran du es merkst“), ohne Groß-/Kleinschreibung. */
     fun search(q: String): List<HelpEntry> {
         val s = q.trim()
         if (s.isEmpty()) return all
-        return all.filter { e -> listOf(e.title, e.what, e.effect, e.tip).any { it.contains(s, ignoreCase = true) } }
+        return all.filter { e -> listOf(e.title, e.what, e.effect, e.tip, signs[e.key].orEmpty()).any { it.contains(s, ignoreCase = true) } }
     }
 }

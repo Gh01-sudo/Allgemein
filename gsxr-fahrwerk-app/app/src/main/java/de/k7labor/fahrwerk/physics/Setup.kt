@@ -150,3 +150,38 @@ data class Setup(val values: Map<String, Double>, val profile: Profile = Profile
         val STOCK = Setup(Controls.all.associate { it.key to it.stock }, Profile.SPORT)
     }
 }
+
+/**
+ * Was „−“ und „+“ an einem Einsteller bewirken (1.12), als kurze Beschriftung an Regler-Enden und Knöpfen.
+ * [firm]: welche Seite das Fahrwerk straffer macht (−1 = „−“, +1 = „+“, 0 = keine Härteänderung, z. B. Geometrie oder Beladung).
+ * Klicks und Umdrehungen zählen ab ganz zu: weniger Klicks = weiter zu = mehr Dämpfung = härter.
+ */
+data class Direction(val minus: String, val plus: String, val firm: Int)
+
+object Directions {
+    private val dampMinusFirm = Direction("zudrehen · härter", "aufdrehen · weicher", -1)
+
+    val byKey: Map<String, Direction> = mapOf(
+        "rider" to Direction("leichter", "schwerer · sinkt tiefer ein", 0),
+        "passenger" to Direction("leichter", "schwerer · Heck sinkt", 0),
+        "luggage" to Direction("leichter", "schwerer · Heck sinkt", 0),
+        "fuel" to Direction("leerer", "voller · Front belastet", 0),
+        // Haftung steigt nur bis zum Haftfenster (tyreGrip, K7.T_OPT); darüber kostet mehr Wärme wieder Grip
+        "tT" to Direction("kälter · weniger Grip unter etwa ${K7.T_OPT.toInt()} °C", "wärmer · mehr Grip bis etwa ${K7.T_OPT.toInt()} °C", 0),
+        "tOil" to Direction("kälter · dämpft härter", "wärmer · dämpft weicher", -1),
+        // Gabel: Ringe sichtbar, weniger Ringe = mehr Vorspannung. Vorspannung ändert die Federhärte nicht, nur die Höhe.
+        "fPre" to Direction("mehr Vorspannung · Front höher", "weniger Vorspannung · Front tiefer", 0),
+        "fReb" to dampMinusFirm, "fLS" to dampMinusFirm, "fHS" to dampMinusFirm,
+        "fProt" to Direction("Front höher · stabiler", "Front tiefer · handlicher", 0),
+        "fOil" to Direction("weniger Öl · Ende weicher", "mehr Öl · Ende härter", 1),
+        "rPre" to Direction("weniger Vorspannung · Heck tiefer", "mehr Vorspannung · Heck höher", 0),
+        "rReb" to dampMinusFirm, "rLS" to dampMinusFirm, "rHS" to dampMinusFirm,
+        "rShim" to Direction("Heck tiefer · stabiler", "Heck höher · handlicher", 0),
+        "pF" to Direction("weniger Druck · weicher", "mehr Druck · härter", 1),
+        "pR" to Direction("weniger Druck · weicher", "mehr Druck · härter", 1),
+        "kF" to Direction("weichere Feder", "härtere Feder", 1),
+        "kR" to Direction("weichere Feder", "härtere Feder", 1)
+    )
+
+    fun of(key: String): Direction? = byKey[key]
+}

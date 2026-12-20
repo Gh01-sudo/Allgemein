@@ -1,16 +1,17 @@
-K7 Fahrwerkslabor 1.10.0 für Android 12 bis 17
+K7 Fahrwerkslabor 1.13.0 für Android 12 bis 17
 
-Simulation bleibt beim Verstellen sichtbar
-- Im Prüfstand steht das Bild der Simulation oben fest. Einsteller, Fahrsituation, Ansicht, Messwerte und Diagramme scrollen darunter, das Bild rechnet beim Verstellen sofort neu.
-- Unter dem Bild: Abspielen, Bild vor/zurück, Zeitleiste und ein Knopf zum Lösen/Anheften. Quer gehaltenes Handy oder geteilter Bildschirm: nur angeheftet, wenn Platz ist.
-- Die Leiste „Letzte Änderung“ mit „Rückgängig“ steht direkt unter dem Bild.
+Fahrsituationen viel individueller einstellen
+- Jede Fahrsituation hat jetzt unter „Situation einstellen“ eigenes Tempo („wie oben“ oder 15–300 km/h) und eigene Fahrbahn-Haftung (100 % = Profil, nass etwa 65 %, Laub/Rollsplitt etwa 40 %).
+- Neue Regler je Situation: Bodenwelle mit Form (rund, Schwelle, eckig), Anzahl und Abstand; „Dabei bremsen oder Gas geben“ bei Bodenwelle, Schlagloch, Bremsrippen, Landstraße, Bahnübergang, Kante, Wellen-Serie und Kuppe; Bremsen mit Aufbauzeit, Dauer und Rippen auf der Bremsstrecke; Vollbremsung mit Aufbauzeit und Anteil vorn; Beschleunigen mit Aufbauzeit und Dauer; Kurve mit Länge und Anzahl der Wellen; Landstraße mit Straßenklasse als Auswahl und anderem Straßenabschnitt.
+- Die Karte ist gegliedert („Diese Situation“ / „Tempo und Fahrbahn“), Auswahlen als Knöpfe, jeder geänderte Wert hat „Standard“ zum Zurücksetzen. Angepasste Situationen zählen nicht zum Setup-Index, der bleibt vergleichbar.
 
-Realistischere Physik
-- Der Reifen rollt jetzt als Ring über die Straße statt als Punkt: Eine Kante wird zur kurzen Rampe (bei 30 mm rund 13 cm), kurze Schlaglöcher werden teilweise überbrückt, und beim Auffahren auf eine Kante drückt die schräge Aufstandskraft das Rad nach hinten. Auf normaler Fahrbahn ändert sich nichts.
-- Folge: Die übertriebene Kraftspitze im Schlagloch (vorher bis 27 kN vorn) fällt weg (jetzt rund 7 kN). Darum steigt die Note „Schlagloch“ deutlich und der Setup-Index der Serie bei 80 km/h von 86 auf 88.
-- Gabelreibung und Gabelbiegung berücksichtigen die schräge Kraft an Kanten.
+Schöneres Motorrad-Bild
+- Weicher Schatten unter Motorrad und Rädern, Glanzlichter auf Tank, Verkleidung und Heck, Bewegungsunschärfe der Speichen bei Tempo.
+- Die Beschriftungen „Gabel“ und „Heck“ überdecken die Kopfzeile nicht mehr.
 
-Installation: `K7-Fahrwerkslabor-1.10.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Installiert sich über 1.9.x, gespeicherte Setups bleiben erhalten.
+Enthält auch 1.12.0 (Ampel, Härter/Weicher, Erklärungen) und 1.11.0 (Vollbild, Fahrer federt mit).
 
-Prüfsumme (SHA-256) der APK: f87806ce0bdc45cc6ac88eb48f9bd39270b3ac681520698d3a7519bb1c2a8d6f
+Installation: `K7-Fahrwerkslabor-1.13.0.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben. Installiert sich über 1.10.x bis 1.12.x, gespeicherte Setups und Situations-Einstellungen bleiben erhalten.
+
+Prüfsumme (SHA-256) der APK: f515dee5526dd1d1f11fe856c491fb0391b792c08b0f8fb93d9ded89908a8c84
 Signaturzertifikat (SHA-256): 3df05b07fef6d91752b87eefc545f59735118a8fed45dddd3c5c16b470e27bb8

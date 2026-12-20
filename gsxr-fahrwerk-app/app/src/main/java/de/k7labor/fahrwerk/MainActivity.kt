@@ -97,13 +97,15 @@ fun App(vm: LabViewModel) {
     val tab by vm.tab.collectAsState()
     val theme by vm.theme.collectAsState()
     val helpKey by vm.helpKey.collectAsState()
+    val fullSim by vm.fullSim.collectAsState()
+    val full = fullSim && tab == Tab.RIG
     val snack = remember { SnackbarHostState() }
     // collectLatest bricht die laufende Meldung ab (blendet sie aus), statt neue Meldungen hinten anzustellen
     LaunchedEffect(Unit) { vm.messages.collectLatest { snack.showSnackbar(it) } }
     CompositionLocalProvider(LocalHelp provides { k: String -> vm.helpKey.value = k }) {
         Scaffold(
             topBar = {
-                Row(
+                if (!full) Row(
                     Modifier.fillMaxWidth().statusBarsPadding().padding(start = 24.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -121,7 +123,7 @@ fun App(vm: LabViewModel) {
                 }
             },
             bottomBar = {
-                NavigationBar {
+                if (!full) NavigationBar {
                     for (t in Tab.entries) NavigationBarItem(
                         selected = tab == t,
                         onClick = { vm.tab.value = t },

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import de.k7labor.fahrwerk.data.Content
 import de.k7labor.fahrwerk.physics.Control
 import de.k7labor.fahrwerk.physics.Controls
+import de.k7labor.fahrwerk.physics.Directions
 import de.k7labor.fahrwerk.physics.K7
 import de.k7labor.fahrwerk.physics.Physics
 import de.k7labor.fahrwerk.physics.Setup
@@ -54,6 +55,7 @@ import de.k7labor.fahrwerk.ui.ControlRow
 import de.k7labor.fahrwerk.ui.KeyValue
 import de.k7labor.fahrwerk.ui.LocalLabColors
 import de.k7labor.fahrwerk.ui.SectionCard
+import de.k7labor.fahrwerk.ui.directionColor
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -112,10 +114,13 @@ fun partValues(p: BikePart, veh: Vehicle, s: SceneState): List<Pair<String, Stri
     }
 }
 
-/** Erklärung, Live-Werte und Einsteller des gewählten Bauteils. */
+/** Erklärung, Live-Werte und Einsteller des gewählten Bauteils; [ampel] zeichnet die Ampel unter einem Drehknopf (1.12). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PartPanel(part: BikePart, veh: Vehicle, state: SceneState, setup: Setup, onSet: (String, Double) -> Unit, onStep: (String, Int) -> Unit) {
+fun PartPanel(
+    part: BikePart, veh: Vehicle, state: SceneState, setup: Setup, onSet: (String, Double) -> Unit, onStep: (String, Int) -> Unit,
+    ampel: (@Composable (Control) -> Unit)? = null
+) {
     SectionCard(part.title) {
         BodyText(part.info)
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
@@ -127,7 +132,7 @@ fun PartPanel(part: BikePart, veh: Vehicle, state: SceneState, setup: Setup, onS
             if (knobs.isNotEmpty()) {
                 BodyText("Zum Verstellen mit dem Finger um den Knopf kreisen (je Raste ein Klick bzw. ein Schritt) oder −/+ tippen. Im Uhrzeigersinn heißt wie am Motorrad: Dämpfung zu, mehr Vorspannung. Die Rechnung läuft sofort neu.")
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (c in knobs) Knob(c, setup[c.key], c.key in Content.UNSURE_STOCK, { onSet(c.key, it) }, { onStep(c.key, it) })
+                    for (c in knobs) Knob(c, setup[c.key], c.key in Content.UNSURE_STOCK, { onSet(c.key, it) }, { onStep(c.key, it) }) { ampel?.invoke(c) }
                 }
             }
             for (c in cs.filter { it.isLoad }) ControlRow(c, setup[c.key], false, { onSet(c.key, it) }, { onStep(c.key, it) })
@@ -140,7 +145,7 @@ fun PartPanel(part: BikePart, veh: Vehicle, state: SceneState, setup: Setup, onS
  * Eine Raste = ein Schritt des Einstellers (Klick, Viertelumdrehung, 0,5 mm …).
  */
 @Composable
-fun Knob(c: Control, value: Double, unsure: Boolean, onSet: (Double) -> Unit, onStep: (Int) -> Unit) {
+fun Knob(c: Control, value: Double, unsure: Boolean, onSet: (Double) -> Unit, onStep: (Int) -> Unit, ampel: (@Composable () -> Unit)? = null) {
     val lab = LocalLabColors.current
     val scheme = MaterialTheme.colorScheme
     val cur by rememberUpdatedState(value)
@@ -227,6 +232,18 @@ fun Knob(c: Control, value: Double, unsure: Boolean, onSet: (Double) -> Unit, on
                 color = if (changed) scheme.primary else scheme.onSurface, modifier = Modifier.padding(horizontal = 6.dp)
             )
             FilledTonalIconButton(onClick = { onStep(1) }, modifier = Modifier.size(30.dp).semantics { contentDescription = "${c.label} erhöhen" }) { Text("+") }
+        }
+        // Ampel (1.12): wie am Regler direkt unter dem Wert, links „−“-Ende, rechts „+“-Ende
+        ampel?.invoke()
+        // Was „−“ und „+“ bewirken (1.12), kurz wie in der Vollbild-Leiste; Knopf ist für eine Zeile links/rechts zu schmal
+        Directions.of(c.key)?.let { d ->
+            Column(
+                Modifier.semantics(mergeDescendants = true) { contentDescription = "Minus: ${d.minus}. Plus: ${d.plus}." },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text("− " + d.minus.substringAfterLast("· "), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = directionColor(d, -1), textAlign = TextAlign.Center)
+                Text("+ " + d.plus.substringAfterLast("· "), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = directionColor(d, 1), textAlign = TextAlign.Center)
+            }
         }
         Text(c.unit + if (closing) " · ↻ = zu" else " · ↻ = mehr", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
         Text("Serie ${fmt(c.stock, c.decimals)}" + if (unsure) " (unsicher)" else "", style = MaterialTheme.typography.labelSmall, color = if (unsure) lab.warn else scheme.onSurfaceVariant)

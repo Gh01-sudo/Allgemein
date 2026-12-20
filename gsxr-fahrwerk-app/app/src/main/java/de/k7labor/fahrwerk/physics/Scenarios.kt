@@ -4,6 +4,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -52,45 +53,99 @@ enum class ScenarioId(
 /** Einstellbarer Wert einer Fahrsituation. */
 data class ParamDef(
     val key: String, val label: String, val min: Double, val max: Double, val step: Double,
-    val unit: String, val def: Double, val decimals: Int = 0, val hint: String = ""
+    val unit: String, val def: Double, val decimals: Int = 0, val hint: String = "",
+    /** Auswahl statt Zahl (1.13): Text je Stufe ab [min], z. B. „rund“, „Schwelle“, „eckig“. */
+    val labels: List<String>? = null,
+    /** Text für den Wert 0 (1.13), z. B. „wie oben“ beim Tempo. */
+    val zeroText: String? = null,
+    /** Gilt für alle Fahrsituationen (Tempo, Fahrbahn) statt nur für diese (1.13). */
+    val common: Boolean = false,
+    /** Kleinster Wert außer 0 (1.13): Werte dazwischen rasten hier ein, z. B. eigenes Tempo mindestens 15 km/h. */
+    val minIfSet: Double? = null
 ) {
+    /** Anzeige eines Werts: Auswahltext, Text für 0 oder Zahl mit Einheit. */
+    fun text(v: Double): String {
+        // Stufe i = min + i · step, wie die Auswahl-Chips (ScenarioControls)
+        labels?.let { l -> val i = Math.round((v - min) / step).toInt(); if (i in l.indices) return l[i] }
+        if (zeroText != null && kotlin.math.abs(v) < 1e-9) return zeroText
+        return (fmt(v, decimals) + " " + unit).trim()
+    }
+
     /** In den Bereich holen und auf die Schrittweite runden; ungültige Zahlen werden zum Standard. */
     fun sanitize(x: Double): Double {
         if (!x.isFinite()) return def
         val r = Math.round((x.coerceIn(min, max) - min) / step) * step
-        return (r + min).coerceIn(min, max)
+        val s = (r + min).coerceIn(min, max)
+        // sonst zeigte der Regler z. B. „5 km/h“, gerechnet würde aber mit dem Mindestwert
+        return if (minIfSet != null && s > 1e-9 && s < minIfSet) minIfSet else s
     }
 }
 
+/** Für jede Fahrsituation (1.13): eigenes Tempo und eigene Fahrbahn-Haftung. */
+val COMMON_PARAMS = listOf(
+    ParamDef("vk", "Tempo in dieser Situation", 0.0, 300.0, 5.0, "km/h", 0.0, 0,
+        "„wie oben“ = Tempo-Regler im Prüfstand. Ein eigenes Tempo gilt nur für diese Situation (mindestens 15 km/h).", zeroText = "wie oben", common = true, minIfSet = 15.0),
+    ParamDef("grip", "Fahrbahn-Haftung", 30.0, 130.0, 5.0, "%", 100.0, 0,
+        "100 % = Reibwert des Einsatzprofils. Nass etwa 65 %, Laub oder Rollsplitt etwa 40 %, warmer griffiger Asphalt etwa 115 %.", common = true)
+)
+
+/** Dabei bremsen oder Gas geben (1.13), für Situationen auf gerader Strecke. */
+val LON_PARAM = ParamDef("lon", "Dabei bremsen (−) oder Gas geben (+)", -0.6, 0.5, 0.05, "g", 0.0, 2,
+    "0 = Tempo halten. −0,4 g = kräftig bremsen, wie vor einer Ampel. +0,3 g = zügig beschleunigen.", zeroText = "Tempo halten")
+
+/** Wie schnell der Fahrer Bremse oder Gas aufbaut (1.13). */
+val RISE_PARAM = ParamDef("rise", "Bremse aufbauen in", 0.1, 1.0, 0.05, "s", 0.3, 2, "Kurz = Bremse ruckartig ziehen, lang = feinfühlig anbremsen")
+
 val HANG_PARAM = ParamDef("hang", "Hanging-off", 0.0, 100.0, 10.0, "%", 50.0, 0, "0 = Fahrer geht mit, 100 = hängt weit nach innen (Knie am Boden)")
 
-fun scenarioParams(id: ScenarioId): List<ParamDef> = when (id) {
-    ScenarioId.BUMP -> listOf(ParamDef("h", "Höhe", 5.0, 80.0, 1.0, "mm", 25.0), ParamDef("len", "Länge", 0.2, 4.0, 0.1, "m", 0.6, 1))
-    ScenarioId.POTHOLE -> listOf(ParamDef("h", "Tiefe", 5.0, 80.0, 1.0, "mm", 30.0), ParamDef("len", "Länge", 0.15, 1.5, 0.05, "m", 0.45, 2))
+fun scenarioParams(id: ScenarioId): List<ParamDef> = specificParams(id) + COMMON_PARAMS
+
+private fun specificParams(id: ScenarioId): List<ParamDef> = when (id) {
+    ScenarioId.BUMP -> listOf(
+        ParamDef("h", "Höhe", 5.0, 80.0, 1.0, "mm", 25.0), ParamDef("len", "Länge", 0.2, 4.0, 0.1, "m", 0.6, 1),
+        ParamDef("shape", "Form", 1.0, 3.0, 1.0, "", 1.0, 0, "Rund wie eine Bodenwelle, Schwelle mit flacher Oberseite (Bremsschwelle), eckig mit steilen Flanken wie eine Kante", labels = listOf("rund", "Schwelle", "eckig")),
+        ParamDef("cnt", "Anzahl hintereinander", 1.0, 4.0, 1.0, "", 1.0), ParamDef("gap", "Abstand", 1.0, 20.0, 0.5, "m", 4.0, 1, "Abstand zwischen den Wellen, wenn es mehrere sind"),
+        LON_PARAM
+    )
+    ScenarioId.POTHOLE -> listOf(ParamDef("h", "Tiefe", 5.0, 80.0, 1.0, "mm", 30.0), ParamDef("len", "Länge", 0.15, 1.5, 0.05, "m", 0.45, 2), LON_PARAM)
     ScenarioId.RIPPLES -> listOf(
         ParamDef("h", "Höhe", 2.0, 20.0, 0.5, "mm", 6.0, 1), ParamDef("len", "Wellenlänge", 0.5, 3.0, 0.1, "m", 1.1, 1),
-        ParamDef("n", "Anzahl", 2.0, 20.0, 1.0, "", 7.0)
+        ParamDef("n", "Anzahl", 2.0, 20.0, 1.0, "", 7.0), LON_PARAM
     )
-    ScenarioId.BRAKE -> listOf(ParamDef("g", "Verzögerung", 0.2, 1.0, 0.05, "g", 0.8, 2), ParamDef("front", "Anteil vorn", 50.0, 100.0, 5.0, "%", 85.0))
-    ScenarioId.ACCEL -> listOf(ParamDef("g", "Ziel-Beschleunigung", 0.1, 1.2, 0.05, "g", 0.6, 2))
+    ScenarioId.BRAKE -> listOf(
+        ParamDef("g", "Verzögerung", 0.2, 1.0, 0.05, "g", 0.8, 2), ParamDef("front", "Anteil vorn", 50.0, 100.0, 5.0, "%", 85.0),
+        RISE_PARAM, ParamDef("dur", "Bremsdauer", 0.6, 3.0, 0.1, "s", 1.8, 1),
+        ParamDef("h", "Rippen beim Bremsen", 0.0, 20.0, 1.0, "mm", 0.0, 0, "Bremsrippen auf der Bremsstrecke (Wellenlänge 1,1 m), 0 = glatt", zeroText = "keine")
+    )
+    ScenarioId.ACCEL -> listOf(
+        ParamDef("g", "Ziel-Beschleunigung", 0.1, 1.2, 0.05, "g", 0.6, 2),
+        RISE_PARAM.copy(label = "Gas aufziehen in", hint = "Kurz = Gas ruckartig aufreißen, lang = Gas gefühlvoll aufziehen"),
+        ParamDef("dur", "Dauer", 0.6, 3.0, 0.1, "s", 1.4, 1)
+    )
     ScenarioId.CORNER -> listOf(
         ParamDef("use", "Ausnutzung der Haftung", 40.0, 98.0, 1.0, "%", 82.0, 0, "Wie viel vom möglichen Schräglagenwinkel der Fahrer nutzt (höchstens 40° Schräglage im Standard)"),
-        ParamDef("h", "Höhe der Wellen", 0.0, 40.0, 1.0, "mm", 15.0), HANG_PARAM
+        ParamDef("h", "Höhe der Wellen", 0.0, 40.0, 1.0, "mm", 15.0),
+        ParamDef("len", "Länge der Wellen", 0.3, 3.0, 0.1, "m", 1.0, 1), ParamDef("n", "Anzahl Wellen", 0.0, 4.0, 1.0, "", 2.0),
+        HANG_PARAM
     )
-    ScenarioId.COUNTRY -> listOf(ParamDef("cls", "Straßenklasse (1 = A sehr gut … 4 = D schlecht)", 1.0, 4.0, 1.0, "", 2.0))
-    ScenarioId.FULLBRAKE -> listOf(ParamDef("g", "Verzögerung", 0.8, 1.4, 0.05, "g", 1.1, 2))
+    ScenarioId.COUNTRY -> listOf(
+        ParamDef("cls", "Straßenklasse", 1.0, 4.0, 1.0, "", 2.0, 0, "Nach ISO 8608: A sehr gut bis D schlecht", labels = listOf("A sehr gut", "B gut", "C mäßig", "D schlecht")),
+        ParamDef("seed", "Straßenabschnitt", 1.0, 10.0, 1.0, "", 1.0, 0, "Anderer Abschnitt derselben Straße (gleiche Klasse, andere Unebenheiten)"),
+        LON_PARAM
+    )
+    ScenarioId.FULLBRAKE -> listOf(ParamDef("g", "Verzögerung", 0.8, 1.4, 0.05, "g", 1.1, 2), RISE_PARAM, ParamDef("front", "Anteil vorn", 50.0, 100.0, 5.0, "%", 85.0))
     ScenarioId.PULSE -> listOf(ParamDef("tq", "Stärke des Schlags", 5.0, 60.0, 1.0, "Nm", 25.0), ParamDef("dur", "Dauer", 0.05, 0.3, 0.01, "s", 0.1, 2))
     ScenarioId.CHICANE -> listOf(ParamDef("lean", "Schräglage", 10.0, 50.0, 1.0, "°", 32.0), ParamDef("hold", "Haltezeit je Seite", 0.2, 3.0, 0.1, "s", 0.6, 1), HANG_PARAM)
     ScenarioId.TRAILBRAKE -> listOf(ParamDef("lean", "Schräglage", 10.0, 50.0, 1.0, "°", 28.0), ParamDef("g", "Restbremse in der Kurve", 0.05, 0.8, 0.05, "g", 0.3, 2), HANG_PARAM)
     ScenarioId.EXIT -> listOf(ParamDef("lean", "Schräglage", 10.0, 50.0, 1.0, "°", 36.0), ParamDef("g", "Gas (Ziel-Beschleunigung)", 0.1, 1.2, 0.05, "g", 0.4, 2), HANG_PARAM)
-    ScenarioId.RAILS -> listOf(ParamDef("h", "Schienenkopf über Fahrbahn", 0.0, 30.0, 1.0, "mm", 10.0), ParamDef("len", "Rillentiefe", 0.0, 60.0, 1.0, "mm", 30.0))
-    ScenarioId.EDGE -> listOf(ParamDef("h", "Höhe (− = runter)", -50.0, 50.0, 1.0, "mm", 30.0), ParamDef("len", "Länge bis zurück (0 = bleibt)", 0.0, 20.0, 0.5, "m", 3.0, 1))
-    ScenarioId.WAVES -> listOf(ParamDef("h", "Höhe", 5.0, 80.0, 1.0, "mm", 30.0), ParamDef("len", "Wellenlänge", 1.0, 12.0, 0.5, "m", 4.0, 1))
+    ScenarioId.RAILS -> listOf(ParamDef("h", "Schienenkopf über Fahrbahn", 0.0, 30.0, 1.0, "mm", 10.0), ParamDef("len", "Rillentiefe", 0.0, 60.0, 1.0, "mm", 30.0), LON_PARAM)
+    ScenarioId.EDGE -> listOf(ParamDef("h", "Höhe (− = runter)", -50.0, 50.0, 1.0, "mm", 30.0), ParamDef("len", "Länge bis zurück (0 = bleibt)", 0.0, 20.0, 0.5, "m", 3.0, 1), LON_PARAM)
+    ScenarioId.WAVES -> listOf(ParamDef("h", "Höhe", 5.0, 80.0, 1.0, "mm", 30.0), ParamDef("len", "Wellenlänge", 1.0, 12.0, 0.5, "m", 4.0, 1), LON_PARAM)
     ScenarioId.WHEELIE -> listOf(
         ParamDef("gas", "Gas", 30.0, 100.0, 5.0, "%", 100.0),
         ParamDef("limit", "Fahrer nimmt Gas weg ab", 2.0, 40.0, 1.0, "°", 12.0, 0, "Nickwinkel, ab dem der Fahrer das Gas zurückdreht")
     )
-    ScenarioId.CREST -> listOf(ParamDef("h", "Höhe", 100.0, 1500.0, 50.0, "mm", 300.0), ParamDef("len", "Länge", 6.0, 60.0, 1.0, "m", 30.0))
+    ScenarioId.CREST -> listOf(ParamDef("h", "Höhe", 100.0, 1500.0, 50.0, "mm", 300.0), ParamDef("len", "Länge", 6.0, 60.0, 1.0, "m", 30.0), LON_PARAM)
     ScenarioId.LAP -> listOf(ParamDef("use", "Ausnutzung der Haftung", 50.0, 98.0, 1.0, "%", 80.0), HANG_PARAM.copy(def = 100.0))
     ScenarioId.CUSTOM -> emptyList()
 }
@@ -151,6 +206,7 @@ class Trace(n: Int) {
     val throttle = FloatArray(n) // Gasgriff 0–1 (Antrieb / größter Antrieb)
     val brakeG = FloatArray(n)  // Soll-Verzögerung g
     val tuck = FloatArray(n)    // Fahrerhaltung 0 = aufrecht, 1 = geduckt
+    val bob = FloatArray(n)     // Fahrer federt gegenüber dem Sitz, m (+ = nach oben, 1.11)
     var size = 0
 }
 
@@ -188,7 +244,8 @@ class ScenarioResult(
 /** Straßenprofil nach ISO 8608 (Klasse B), fest vorberechnet (gleicher Zufallswert = gleiche Straße). */
 object IsoRoad {
     private const val STEP = 0.01
-    private const val LEN = 260.0
+    // 1.13: Landstraße mit eigenem Tempo bis 300 km/h (250 m in 3 s) ab Abschnitt 10 (108 m versetzt) braucht rund 360 m
+    private const val LEN = 400.0
     private val table: FloatArray by lazy {
         val n = (LEN / STEP).toInt() + 2
         val out = FloatArray(n)
@@ -262,7 +319,18 @@ class ScenarioDef(
     /** Gasgriff höchstens so weit (Anteil der vollen Antriebskraft). */
     val driveScale: Double = 1.0,
     /** Fahrer dosiert das Gas so, dass das Vorderrad am Boden bleibt (aus beim Wheelie). */
-    val keepFrontDown: Boolean = true
+    val keepFrontDown: Boolean = true,
+    /** Ist die Bremsung vorbei (unter 4 m/s), hält der Fahrer das Tempo, bei dem sie endet (1.13, gerade Strecke). */
+    val holdAfterBrake: Boolean = false,
+    /**
+     * Vorderachse (x, m), ab der die Auswertung zählt (1.13, gerade Strecke mit Bremsen oder Gas); NaN = [tEnd] gilt.
+     * Das Ende kommt dann aus der Fahrt: der Regler fährt den geplanten Tempoverlauf nie ganz genau, und bei wenig
+     * Haftung beschleunigt oder bremst das Motorrad schwächer als geplant. [tEnd] ist dann nur der Plan, [tSim] die
+     * längste Rechendauer; gerechnet wird bis [stopAfterEnd].
+     */
+    val endX: Double = Double.NaN,
+    /** Mit [endX]: Ende der Rechnung (s) zum wirklichen Beginn der Auswertung; gerade Strecke 0,4 s danach, mindestens [T_SIM]. */
+    val stopAfterEnd: (Double) -> Double = { max(T_SIM, it + 0.4) }
 )
 
 const val PULSE_FREE = 1.3
@@ -336,44 +404,107 @@ fun scenarioDef(
     val ramp = { t: Double, a: Double, t0: Double, t1: Double -> a * smooth((t - t0) / 0.3) * (1 - smooth((t - t1) / 0.25)) }
     val texture = { x: Double -> 0.0008 * sin(x * 7.3) * sin(x * 2.1) }
     val limit = { vv: Double -> leanLimit(mu, grip, vv, mTot, fzF, fzR) * 0.92 / DEG }
-    fun course(segs: List<Segment>, hang: Double, clamp: Boolean = true) =
-        courseScenario(v, xFront0, mTot, if (clamp) limit else null, segs, hang)
+    fun course(segs: List<Segment>, hang: Double, clamp: Boolean = true, endFromRun: Boolean = false) =
+        courseScenario(v, xFront0, mTot, if (clamp) limit else null, segs, hang, endFromRun)
     val hold = LongMode.HOLD; val gas = LongMode.GAS; val brake = LongMode.BRAKE; val coast = LongMode.COAST
+    // 1.13: Bremse bzw. Gas mit einstellbarer Aufbauzeit
+    val rampR = { t: Double, a: Double, t0: Double, t1: Double, rise: Double -> a * smooth((t - t0) / rise) * (1 - smooth((t - t1) / 0.25)) }
+    // 1.13: „Dabei bremsen oder Gas geben“ auf gerader Strecke: ab 0,2 s, 0,3 s Aufbau, bis zum Ende
+    // (Rundungsrest der Schrittweite um 0 zählt als „Tempo halten“)
+    val lon = (if (id.params.any { it.key == "lon" }) p("lon") else 0.0).let { if (abs(it) < 1e-9) 0.0 else it }
+    val lonBrake: (Double) -> Double = if (lon < 0) { t -> -lon * G * smooth((t - 0.2) / 0.3) } else { _ -> 0.0 }
+    val lonAccel: (Double) -> Double = if (lon > 0) { t -> lon * G * smooth((t - 0.2) / 0.3) } else { _ -> 0.0 }
+    val lonMode = if (lon < 0) brake else if (lon > 0) gas else hold
+    // Zeit (s), bis das Vorderrad den Weg dist (m) zurückgelegt hat. Mit Bremsen oder Gas nach dem geplanten
+    // Tempoverlauf wie im Fahrer-Regler: unter 4 m/s ist die Bremsung vorbei, Gas höchstens so viel, wie der Motor
+    // gegen Luft und Rollen schafft. Nur der Plan: das wirkliche Ende kommt aus der Fahrt ([ScenarioDef.endX]).
+    fun timeTo(dist: Double): Double {
+        if (lon == 0.0) return dist / v
+        var t = 0.0; var x = 0.0; var vv = v; var braking = lon < 0
+        while (x < dist && t < 120.0) {
+            if (braking && vv < 4.0) braking = false
+            val acc = if (lon < 0) (if (braking) -lonBrake(t) else 0.0)
+            else min(lonAccel(t), (K7.maxDrive(vv, 0.3109).first - K7.ROLL_RES * mTot * G - 0.21 * vv * vv) / mTot)
+            vv = max(1.0, vv + acc * 0.002); x += vv * 0.002; t += 0.002
+        }
+        return t
+    }
+    // Gerade Strecke. dist: Weg der Vorderachse, bis auch das Hinterrad das letzte Hindernis hinter sich hat; null =
+    // Unebenheit bis zum Ende (Landstraße, ohne Ausschwingfenster). Mit Bremsen oder Gas kommen später liegende Wellen
+    // sonst erst nach dem Beginn der Auswertung (oder gar nicht): der Regler hinkt dem Plan etwas nach, und bei wenig
+    // Haftung schafft das Motorrad die gewünschte Beschleunigung nicht. Darum zählt dann, wo das Motorrad wirklich ist.
+    fun straight(road: (Double) -> Double, dist: Double?): ScenarioDef {
+        if (dist == null) return ScenarioDef(road, T_SIM, brakeDecel = lonBrake, accel = lonAccel, holdAfterBrake = lon < 0)
+        val plan = timeTo(dist)
+        if (lon == 0.0) return ScenarioDef(road, plan, tSim = max(T_SIM, plan + 0.4))
+        // längste Rechendauer: Gas bringt mindestens das Anfangstempo, Bremsen endet mit gehaltenem Tempo (beides mit Reserve)
+        val tMax = max(plan, dist / v) * 1.25 + 1.0
+        return ScenarioDef(
+            road, plan, brakeDecel = lonBrake, accel = lonAccel, tSim = max(T_SIM, tMax + 0.4),
+            holdAfterBrake = lon < 0, endX = xFront0 + dist
+        )
+    }
     return when (id) {
         ScenarioId.BUMP -> {
             val l = p("len"); val h = p("h") / 1000
-            ScenarioDef(enveloped { x -> cosBump(x - d, h, l) }, (d + l + wbm - xFront0) / v)
+            val shape = Math.round(p("shape")).toInt(); val n = Math.round(p("cnt")).toInt(); val gp = p("gap")
+            fun one(x: Double): Double = when (shape) {
+                // Schwelle: je ein Viertel Rampe, dazwischen flach
+                2 -> if (x !in 0.0..l) 0.0 else h * min(1.0, min(smooth(x / (l * 0.25)), smooth((l - x) / (l * 0.25))))
+                // eckig: 1 cm Flanken (der Reifen rundet sie über die Hüllkurve ab)
+                3 -> if (x !in 0.0..l) 0.0 else h * min(1.0, min(x, l - x) / 0.01)
+                else -> cosBump(x, h, l)
+            }
+            val total = n * l + (n - 1) * gp
+            straight(enveloped { x -> var z = 0.0; for (i in 0 until n) z += one(x - d - i * (l + gp)); z }, d + total + wbm - xFront0)
         }
         ScenarioId.POTHOLE -> {
             val l = p("len"); val h = p("h")
-            ScenarioDef(enveloped { x -> Feature.POTHOLE.height(x - d, h, l) }, (d + l + wbm - xFront0) / v)
+            straight(enveloped { x -> Feature.POTHOLE.height(x - d, h, l) }, d + l + wbm - xFront0)
         }
         ScenarioId.RIPPLES -> {
             val w = p("len"); val l = p("n") * w; val h = p("h") / 1000   // ganze Wellen, kein Sprung am Ende
-            ScenarioDef({ x -> if (x in d..d + l) h * (1 - cos(2 * PI * (x - d) / w)) / 2 else 0.0 }, (d + l + wbm - xFront0) / v)
+            straight({ x -> if (x in d..d + l) h * (1 - cos(2 * PI * (x - d) / w)) / 2 else 0.0 }, d + l + wbm - xFront0)
         }
         ScenarioId.BRAKE -> {
-            val a = p("g") * G
-            ScenarioDef(texture, 2.4, brakeDecel = { t -> ramp(t, a, 0.4, 2.2) }, frontShare = p("front") / 100)
+            val a = p("g") * G; val rise = p("rise"); val dur = p("dur"); val h = p("h") / 1000
+            val decel = { t: Double -> rampR(t, a, 0.4, 0.4 + dur, rise) }
+            // wie bis 1.12 (Standard 2,4 s): Auswertung ab dem Lösen der Bremse
+            var tEnd = max(2.4, 0.4 + dur + 0.2)
+            var road = texture
+            if (h > 0) {
+                // Rippen ab dem Bremspunkt (Weg in 0,4 s), Wellenlänge 1,1 m, bis zum Ende der Bremsstrecke: Weg mit der
+                // geplanten Verzögerung, bis die Bremse gelöst ist (Rampe aus oder unter 4 m/s wie im Fahrer-Regler)
+                var t = 0.4; var vb = v; var xb = 0.0
+                while (t < 0.4 + dur + 0.25 && vb >= 4.0) { vb -= decel(t) * 0.002; xb += vb * 0.002; t += 0.002 }
+                val len = max(1.0, floor(xb / 1.1)) * 1.1   // ganze Wellen, kein Sprung am Ende
+                val x0 = xFront0 + v * 0.4
+                road = { x -> texture(x) + if (x in x0..x0 + len) h * (1 - cos(2 * PI * (x - x0) / 1.1)) / 2 else 0.0 }
+                // Auswertung erst, wenn auch das Hinterrad die Rippen hinter sich hat
+                tEnd = max(tEnd, t + wbm / max(vb, 4.0))
+            }
+            ScenarioDef(road, tEnd, brakeDecel = decel, frontShare = p("front") / 100, tSim = max(T_SIM, tEnd + 0.4))
         }
         ScenarioId.FULLBRAKE -> {
-            val a = p("g") * G
-            ScenarioDef(texture, 2.4, brakeDecel = { t -> ramp(t, a, 0.4, 2.2) })
+            val a = p("g") * G; val rise = p("rise")
+            ScenarioDef(texture, 2.4, brakeDecel = { t -> rampR(t, a, 0.4, 2.2, rise) }, frontShare = p("front") / 100)
         }
         ScenarioId.ACCEL -> {
-            val a = p("g") * G
-            ScenarioDef(texture, 2.0, accel = { t -> ramp(t, a, 0.4, 1.8) })
+            val a = p("g") * G; val rise = p("rise"); val dur = p("dur")
+            val tEnd = max(2.0, 0.4 + dur + 0.2)
+            ScenarioDef(texture, tEnd, accel = { t -> rampR(t, a, 0.4, 0.4 + dur, rise) }, tSim = max(T_SIM, tEnd + 0.4))
         }
         ScenarioId.CORNER -> {
             val use = p("use") / 100
             val lean = min(cornerLean(mu, grip, drive, v, use), leanLimit(mu, grip, v, mTot, fzF, fzR) * use)
             val rmp = cornerRamp(v)
             val dc = xFront0 + max(v * (rmp + 0.7), 8.0)   // Wellen, wenn die Schräglage steht
-            val gap = max(v * 0.35, 4.0)
+            val wl = p("len"); val nW = Math.round(p("n")).toInt()
+            val gap = maxOf(v * 0.35, 4.0, wl + 0.5)
             val h = p("h") / 1000
-            val tEnd = max(2.4, (dc + gap + 1.0 + wbm - xFront0) / v)
+            val tEnd = max(2.4, (dc + max(nW - 1, 0) * gap + wl + wbm - xFront0) / v)
             ScenarioDef(
-                { x -> (cosBump(x - dc, h, 1.0) + cosBump(x - dc - gap, h, 1.0)) * cos(lean) },
+                { x -> var z = 0.0; for (i in 0 until nW) z += cosBump(x - dc - i * gap, h, wl); z * cos(lean) },
                 tEnd,
                 lean = { t -> lean * smooth((t - 0.2) / rmp) },
                 lateral = true,
@@ -384,7 +515,10 @@ fun scenarioDef(
         }
         ScenarioId.COUNTRY -> {
             val k = 2.0.pow(p("cls") - 2)   // Klasse A halbe, C doppelte, D vierfache Amplitude von B
-            ScenarioDef({ x -> IsoRoad.height(x - xRear0 + 0.5) * k }, T_SIM)
+            val off = (p("seed") - 1) * 12.0   // anderer Abschnitt derselben Straße
+            // Unebenheit bis zum Ende: kein Ausschwingfenster anhängen (wie bis 1.12), sonst zählte die weiterlaufende
+            // Straße als Nachschwingen und die Note fiele ohne jede Änderung am Setup
+            straight({ x -> IsoRoad.height(x - xRear0 + 0.5 + off) * k }, null)
         }
         ScenarioId.PULSE -> {
             // Halbsinus; Standard 25 Nm ab 100 km/h, bei wenig Tempo sanfter
@@ -410,10 +544,10 @@ fun scenarioDef(
                 p("hang") / 100
             )
         }
-        ScenarioId.RAILS -> course(listOf(Segment(2.5, feature = Feature.RAILS, fH = p("h"), fL = p("len"))), 0.0)
-        ScenarioId.EDGE -> course(listOf(Segment(p("len") / max(v, 3.0) + 2.0, feature = Feature.EDGE, fH = p("h"), fL = p("len"))), 0.0)
-        ScenarioId.WAVES -> course(listOf(Segment(p("len") * 5 / max(v, 3.0) + 1.0, feature = Feature.WAVES, fH = p("h"), fL = p("len"))), 0.0)
-        ScenarioId.CREST -> course(listOf(Segment(p("len") / max(v, 3.0) + 1.5, feature = Feature.CREST, fH = p("h"), fL = p("len"))), 0.0)
+        ScenarioId.RAILS -> course(listOf(Segment(2.5, long = lonMode, g = abs(lon), feature = Feature.RAILS, fH = p("h"), fL = p("len"))), 0.0, endFromRun = lon != 0.0)
+        ScenarioId.EDGE -> course(listOf(Segment(p("len") / max(v, 3.0) + 2.0, long = lonMode, g = abs(lon), feature = Feature.EDGE, fH = p("h"), fL = p("len"))), 0.0, endFromRun = lon != 0.0)
+        ScenarioId.WAVES -> course(listOf(Segment(p("len") * 5 / max(v, 3.0) + 1.0, long = lonMode, g = abs(lon), feature = Feature.WAVES, fH = p("h"), fL = p("len"))), 0.0, endFromRun = lon != 0.0)
+        ScenarioId.CREST -> course(listOf(Segment(p("len") / max(v, 3.0) + 1.5, long = lonMode, g = abs(lon), feature = Feature.CREST, fH = p("h"), fL = p("len"))), 0.0, endFromRun = lon != 0.0)
         ScenarioId.WHEELIE -> {
             val c = course(listOf(Segment(0.4), Segment(3.0, 0.0, gas, 1.5), Segment(1.2, 0.0, coast)), 0.0)
             ScenarioDef(
@@ -476,8 +610,10 @@ fun runScenario(
     params: Map<String, Double> = emptyMap(), course: Course? = null, cancelled: () -> Boolean = { false }
 ): ScenarioResult {
     val veh = Vehicle(st, cal)
-    val v0 = speedKmh / 3.6
-    val mu = st.profile.mu
+    // 1.13: eigenes Tempo und eigene Fahrbahn-Haftung je Situation
+    val vOwn = scenarioParam(id, params, "vk")
+    val v0 = (if (vOwn < 1.0) speedKmh else max(vOwn, 15.0)) / 3.6
+    val mu = st.profile.mu * scenarioParam(id, params, "grip") / 100
     // Gleichgewicht im Stand bestimmen
     val probe = Sim(veh, FLAT_ROAD, mu)
     probe.settleStatic()
@@ -546,10 +682,15 @@ fun runScenario(
     var fzFFilt = staticF    // Radlast vorn geglättet (0,1 s), für die Gas-Dosierung
     var launch = 1.0         // Gas-Freigabe 0–1 (Vorderrad am Boden halten)
     val gripStatic = tyreGrip(st.tT)
+    // 1.13: Beginn der Auswertung aus der Fahrt ([ScenarioDef.endX]), danach noch Ausschwingen bis [ScenarioDef.stopAfterEnd]
+    var tEnd = sc.tEnd
+    var tStop = Double.POSITIVE_INFINITY
 
     for (i in 0..nSteps) {
         if (i > 0 && i % 5000 == 0 && cancelled()) break
         val t = i * dt
+        if (tStop == Double.POSITIVE_INFINITY && sim.pfX >= sc.endX) { tEnd = t; tStop = sc.stopAfterEnd(t) }   // NaN: nie
+        if (t > tStop + 1e-9) break
         val v = sim.qd[0]
         val leanRef = sc.lean(t)
         var phi = leanRef
@@ -661,7 +802,13 @@ fun runScenario(
         } else {
             aBrake = if (brakingDone) 0.0 else sc.brakeDecel(t)
             aAcc = sc.accel(t)
-            if (aBrake > 0 && v < 4.0) brakingDone = true
+            if (aBrake > 0 && v < 4.0) {
+                brakingDone = true
+                // 1.13 gerade Strecke: wie bei Strecken mit erreichtem Bremsziel das Tempo halten, bei dem die Bremsung
+                // endet. Der Sollwert ist dem Motorrad davongelaufen (bei wenig Haftung weit unter null), mit ihm
+                // rollte es immer langsamer weiter und erreichte spätere Wellen nicht mehr
+                if (sc.holdAfterBrake) { vBase = v; integ = 0.0 }
+            }
         }
         lastDecel = aBrake
         vRef = vBase + (-aBrake + aAcc) * dt
@@ -748,6 +895,7 @@ fun runScenario(
                 tr.qx[k] = sim.q[0].toFloat(); tr.qz[k] = sim.q[1].toFloat(); tr.qth[k] = sim.q[2].toFloat()
                 tr.qs[k] = sim.q[3].toFloat(); tr.qphi[k] = sim.q[4].toFloat()
                 tr.roadF[k] = sim.roadF.toFloat(); tr.roadR[k] = sim.roadR.toFloat()
+                tr.bob[k] = sim.bob.toFloat()
                 tr.lean[k] = (phi / DEG).toFloat()
                 if (lat != null) {
                     tr.steer[k] = (lat.q[4] / DEG).toFloat(); tr.yawRate[k] = (lat.qd[2] / DEG).toFloat()
@@ -769,8 +917,8 @@ fun runScenario(
             seatAccAcc = 0.0; seatCount = 0
         }
     }
-    val front = axleKpi(tr, tr.sF, tr.fzF, K7.TRAVEL_F_MM, staticF, sc.tEnd)
-    val rear = axleKpi(tr, tr.xR, tr.fzR, K7.TRAVEL_R_MM, staticR, sc.tEnd)
+    val front = axleKpi(tr, tr.sF, tr.fzF, K7.TRAVEL_F_MM, staticF, tEnd)
+    val rear = axleKpi(tr, tr.xR, tr.fzR, K7.TRAVEL_R_MM, staticR, tEnd)
     val longitudinal = id in LONGITUDINAL
     var vk = vehKpi(tr, staticF, staticR, tBrakeStart, xBrakeStart, tBrakeEnd, xBrakeEnd, sim, longitudinal)
     if (lat != null) {
@@ -789,7 +937,7 @@ fun runScenario(
     val p = st.profile
     fun avg(f: (SubScores) -> Double) = (f(sF) + f(sR)) / 2
     val score = p.wComfort * avg { it.comfort } + p.wGrip * avg { it.grip } + p.wControl * avg { it.control } + p.wReserve * avg { it.reserve }
-    return ScenarioResult(id, tr, front, rear, vk, sF, sR, score, sc.tEnd, staticF, staticR, sc.road, sc.lateral)
+    return ScenarioResult(id, tr, front, rear, vk, sF, sR, score, tEnd, staticF, staticR, sc.road, sc.lateral)
 }
 
 /** Situationen mit Längsdynamik: hier zählen Stoppie und Wheelie. */

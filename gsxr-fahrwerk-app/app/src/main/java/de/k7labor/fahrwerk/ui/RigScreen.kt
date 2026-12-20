@@ -83,7 +83,8 @@ fun RigScreen(vm: LabViewModel) {
     var sub by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth()) {
         // Sechs Register passen bei 360 dp nicht nebeneinander: waagrecht wischbare Registerleiste, Beschriftung nie abgeschnitten
-        PrimaryScrollableTabRow(selectedTabIndex = sub, edgePadding = 8.dp) {
+        val fullSim by vm.fullSim.collectAsState()
+        if (!(fullSim && sub == 0)) PrimaryScrollableTabRow(selectedTabIndex = sub, edgePadding = 8.dp) {
             RIG_TABS.forEachIndexed { i, t ->
                 Tab(selected = sub == i, onClick = { sub = i }, text = { Text(t, maxLines = 1, softWrap = false) })
             }
@@ -188,6 +189,29 @@ private fun DriveRig(vm: LabViewModel) {
     // Auf niedrigen Bildschirmen (quer gehaltenes Handy) wäre darunter kaum Platz: dort standardmäßig nicht angeheftet.
     val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     var pinned by rememberSaveable { mutableStateOf(screenH >= 640) }
+    // 1.11: Vollbild – Simulation füllt den Bildschirm, Einsteller liegen halbdurchsichtig im Bild.
+    // Eine Bedingung für alles (App-Leisten, Register, Zurück, Drehen, Darstellung): vm.fullSim. Fehlt das Ergebnis
+    // gerade, zeigt das Vollbild „Rechnet…“ mit Schließen-Knopf, statt die Liste ohne Leisten und ohne Ausweg.
+    val full by vm.fullSim.collectAsState()
+    fun setFull(v: Boolean) { vm.fullSim.value = v }
+    // Vollbild endet, wenn die Fahrt-Ansicht verlassen wird; Zurück schließt es. Vollbild läuft quer (wie ein Video);
+    // Drehen baut die Activity nicht neu (configChanges im Manifest), andere Wechsel (z. B. Hell/Dunkel) schon: dabei Vollbild nicht beenden
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    DisposableEffect(Unit) {
+        onDispose {
+            if (activity?.isChangingConfigurations != true) {
+                vm.fullSim.value = false
+                activity?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+    }
+    LaunchedEffect(full) {
+        activity?.requestedOrientation =
+            if (full) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    }
+    androidx.activity.compose.BackHandler(enabled = full) { setFull(false) }
+    // Die Liste verlässt im Vollbild die Komposition: Position hier halten, sonst steht sie nach dem Schließen wieder oben
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val sceneH = if (screenH >= 800) 230.dp else 190.dp
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -196,41 +220,12 @@ private fun DriveRig(vm: LabViewModel) {
     val canPin = maxHeight >= sceneH + 190.dp
     val pinNow = pinned && canPin
 
-    // Bild der Simulation (2D oder 3D) samt Zeitleiste; oben angeheftet oder in der Liste
-    val sceneBlock: @Composable (Boolean) -> Unit = { compact ->
-        if (res == null) {
-            // Angeheftet den Platz halten, solange die Situation rechnet: sonst springt die Liste darunter hoch und wieder herunter
-            if (compact) Box(Modifier.fillMaxWidth().height(sceneH + 84.dp), contentAlignment = Alignment.Center) { BodyText("Rechnet…") }
-            else BodyText("Rechnet…", Modifier.padding(16.dp))
-        } else {
-            val tr = res.trace
+    // Abspielen, Bild vor/zurück, Zeitleiste; rechts im Vollbild (inFull) „Schließen“, sonst „Vollbild“ und Anheften
+    val transport: @Composable (Boolean) -> Unit = { inFull ->
+        val r = res
+        if (r != null) {
+            val tr = r.trace
             val tMax = tr.t[tr.size - 1]
-            val frame = frameAt(tr.t, tr.size, tPlay)
-            val k = if (exaggerate) 3.0 else 1.0
-            val real = SceneState.fromTrace(res, frame)
-            val drawn = if (exaggerate) SceneState.fromTrace(res, frame, k) else real
-            // Geisterbild (1.9): „Vorher“ zeigt den Stand vor der letzten Änderung, sonst Serie
-            val pr = prevRes; val pv = prevVeh
-            val ghostPrev = ghostMode == GhostMode.PREV && pr != null && pv != null
-            val ghost = when {
-                ghostPrev -> pv!! to SceneState.fromTrace(pr!!, frameAt(pr.trace.t, pr.trace.size, tPlay), k)
-                ghostMode != GhostMode.OFF && sres != null -> stockVeh to SceneState.fromTrace(sres, frameAt(sres.trace.t, sres.trace.size, tPlay), k)
-                else -> null
-            }
-            val ghostLabel = if (ghostPrev) "Vorher" else "Serie"
-            DeltaStrip(res, prevRes, sres, compact)
-            val h = if (compact) sceneH else 300.dp
-            if (threeD) {
-                // Nur die Kurve biegt die Straße; der Lenkimpuls fährt geradeaus (dort pendelt das Motorrad, nicht die Straße)
-                val roadK = if (res.lateral && res.id != ScenarioId.PULSE) drawn.roadCurvature else 0.0
-                Bike3DScene(veh, drawn, { x -> res.road(x) * k }, orbit, { orbit = it }, technical, selected, { selName = it?.name }, exaggerated = exaggerate, roadCurvature = roadK, scene = sceneFor(res.id), height = h)
-            } else {
-                BikeScene(
-                    veh, drawn, real, res.road, k, ghost, technical, selected, { selName = it?.name },
-                    onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
-                    exaggerated = exaggerate, scene = sceneFor(res.id), ghostLabel = ghostLabel, height = h
-                )
-            }
             val dtS = if (tr.size > 1) tr.t[1] - tr.t[0] else 0.01f
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 FilledTonalIconButton(onClick = { playing = false; tPlay = (tPlay - dtS).coerceAtLeast(0f) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "Ein Bild zurück" }) { Text("⏮") }
@@ -239,9 +234,91 @@ private fun DriveRig(vm: LabViewModel) {
                 Slider(value = tPlay.coerceIn(0f, tMax), onValueChange = { tPlay = it; playing = false }, valueRange = 0f..tMax,
                     modifier = Modifier.weight(1f).semantics { contentDescription = "Zeitleiste"; stateDescription = "${fmt(tPlay.toDouble(), 2)} von ${fmt(tMax.toDouble(), 2)} Sekunden" })
                 Text("${fmt(tPlay.toDouble(), 2)} s", style = MaterialTheme.typography.labelMedium)
-                if (canPin) FilledTonalIconButton(onClick = { pinned = !pinNow }, modifier = Modifier.size(36.dp).semantics { contentDescription = if (pinNow) "Bild lösen" else "Bild oben anheften" }) { Text(if (pinNow) "⇣" else "📌") }
+                if (inFull) FilledTonalIconButton(onClick = { setFull(false) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "Vollbild schließen" }) { Text("✕") }
+                else {
+                    FilledTonalIconButton(onClick = { setFull(true) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "Vollbild" }) { Text("⛶") }
+                    if (canPin) FilledTonalIconButton(onClick = { pinned = !pinNow }, modifier = Modifier.size(36.dp).semantics { contentDescription = if (pinNow) "Bild lösen" else "Bild oben anheften" }) { Text(if (pinNow) "⇣" else "📌") }
+                }
             }
         }
+    }
+
+    // Nur das Bild (2D oder 3D) in der Höhe [h]
+    val sceneView: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { h ->
+        val r = res
+        if (r != null) {
+            val tr = r.trace
+            val tMax = tr.t[tr.size - 1]
+            val frame = frameAt(tr.t, tr.size, tPlay)
+            val k = if (exaggerate) 3.0 else 1.0
+            val real = SceneState.fromTrace(r, frame)
+            val drawn = if (exaggerate) SceneState.fromTrace(r, frame, k) else real
+            val pr = prevRes; val pv = prevVeh
+            val ghostPrev = ghostMode == GhostMode.PREV && pr != null && pv != null
+            val ghost = when {
+                ghostPrev -> pv!! to SceneState.fromTrace(pr!!, frameAt(pr.trace.t, pr.trace.size, tPlay), k)
+                ghostMode != GhostMode.OFF && sres != null -> stockVeh to SceneState.fromTrace(sres, frameAt(sres.trace.t, sres.trace.size, tPlay), k)
+                else -> null
+            }
+            if (threeD) {
+                val roadK = if (r.lateral && r.id != ScenarioId.PULSE) drawn.roadCurvature else 0.0
+                Bike3DScene(veh, drawn, { x -> r.road(x) * k }, orbit, { orbit = it }, technical, selected, { selName = it?.name }, exaggerated = exaggerate, roadCurvature = roadK, scene = sceneFor(r.id), height = h)
+            } else {
+                BikeScene(
+                    veh, drawn, real, r.road, k, ghost, technical, selected, { selName = it?.name },
+                    onScrub = { d -> tPlay = (tPlay + d * tMax).coerceIn(0f, tMax); playing = false },
+                    exaggerated = exaggerate, scene = sceneFor(r.id), ghostLabel = if (ghostPrev) "Vorher" else "Serie", height = h
+                )
+            }
+        }
+    }
+
+    // Bild der Simulation (2D oder 3D) samt Zeitleiste; oben angeheftet oder in der Liste
+    val sceneBlock: @Composable (Boolean) -> Unit = { compact ->
+        if (res == null) {
+            // Angeheftet den Platz halten, solange die Situation rechnet: sonst springt die Liste darunter hoch und wieder herunter
+            if (compact) Box(Modifier.fillMaxWidth().height(sceneH + 84.dp), contentAlignment = Alignment.Center) { BodyText("Rechnet…") }
+            else BodyText("Rechnet…", Modifier.padding(16.dp))
+        } else {
+            DeltaStrip(res, prevRes, sres, compact)
+            sceneView(if (compact) sceneH else 300.dp)
+            transport(false)
+        }
+    }
+
+    if (full) {
+        // Vollbild (1.11): Bild über den ganzen Bildschirm, oben die Deltas, unten Einsteller und Zeitleiste halbdurchsichtig
+        BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+            if (res == null) {
+                // Situation rechnet (noch) – im Vollbild bleiben, aber immer mit Ausweg
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BodyText("Rechnet…") }
+                FilledTonalIconButton(
+                    onClick = { setFull(false) },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).size(36.dp).semantics { contentDescription = "Vollbild schließen" }
+                ) { Text("✕") }
+            } else {
+                // Bild zwischen Deltaleiste oben und Bedienleiste unten (halbdurchsichtig), damit nichts Wichtiges verdeckt wird
+                val panelH = 112.dp
+                val bandH = 44.dp  // Deltas oben; das Bild liegt zwischen Deltas und Bedienleiste, damit Kopfzeile, Radlasten und Hinweise frei bleiben
+                val sceneFullH = maxHeight - panelH - bandH
+                Box(Modifier.align(Alignment.TopStart).padding(top = bandH)) { sceneView(sceneFullH) }
+                Column(
+                    Modifier.fillMaxWidth().align(Alignment.TopStart).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    DeltaStrip(res, prevRes, sres, true)
+                    if (busy || extraBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+                Column(
+                    Modifier.fillMaxWidth().height(panelH).align(Alignment.BottomStart).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    QuickAdjustBar(vm, st, quickKey) { quickKey = it }
+                    transport(true)
+                }
+            }
+        }
+        return@BoxWithConstraints
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -249,7 +326,7 @@ private fun DriveRig(vm: LabViewModel) {
         if (pinNow) Column(
             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(horizontal = 12.dp, vertical = 4.dp)
         ) { sceneBlock(true) }
-    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+    LazyColumn(Modifier.fillMaxWidth().weight(1f), state = listState) {
         // Nie 0 dp hoch: eine leere erste Zeile überspringt die Liste, sie hinge dann am Eintrag darunter, und die Leiste
         // „Letzte Änderung“ mit Rückgängig erschiene nach dem Verstellen oberhalb des sichtbaren Bereichs
         item(key = "changebar") { Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) { ChangeBar(vm) } }
@@ -273,7 +350,9 @@ private fun DriveRig(vm: LabViewModel) {
         if (scen == ScenarioId.CUSTOM) {
             item { CourseBuilderCard(vm) }
             item { CourseLibraryCard(vm) }
-        } else item { ScenarioParamsCard(vm, scen) }
+        }
+        // 1.13: auch die eigene Strecke hat eigenes Tempo und eigene Fahrbahn-Haftung
+        item { ScenarioParamsCard(vm, scen) }
         if (extraBusy && !main) item { BodyText("„${scen.short}“ rechnet…", Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         item {
             SectionCard("Prüfstand-Ansicht", help = "v:gestures") {
@@ -322,7 +401,7 @@ private fun DriveRig(vm: LabViewModel) {
         }
         if (res != null && selected != null) item {
             val frame = frameAt(res.trace.t, res.trace.size, tPlay)
-            PartPanel(selected, veh, SceneState.fromTrace(res, frame), st, { k, v -> vm.set(k, v) }, { k, d -> vm.step(k, d) })
+            PartPanel(selected, veh, SceneState.fromTrace(res, frame), st, { k, v -> vm.set(k, v) }, { k, d -> vm.step(k, d) }) { c -> AmpelMini(vm, c, st[c.key]) }
         }
         if (res != null && sres != null && ref != null) {
             item { KpiTable(res, sres, prevRes) }
@@ -691,6 +770,45 @@ private enum class GhostMode(val label: String) { PREV("Vorher"), STOCK("Serie")
 /** Ein gezeigtes Ergebnis mit dem Setup, zu dem es gehört, und dem Bedienvorgang, in dem es entstand. */
 private class Shot(val res: ScenarioResult, val setup: de.k7labor.fahrwerk.physics.Setup, val epoch: Int)
 
+/** Kompakte Bedienleiste fürs Vollbild (1.11): Einsteller wählen, Wert mit −/+ verstellen, eine Zeile. */
+@Composable
+private fun QuickAdjustBar(vm: LabViewModel, st: de.k7labor.fahrwerk.physics.Setup, key: String, onKey: (String) -> Unit) {
+    val list = remember { QUICK.filter { (k, _) -> de.k7labor.fahrwerk.physics.Controls.all.any { it.key == k } } }
+    if (list.isEmpty()) return
+    val k = if (list.any { it.first == key }) key else list.first().first
+    val c = de.k7labor.fahrwerk.physics.Controls.get(k)
+    val v = st[k]
+    val changed = !c.isLoad && abs(v - c.stock) > 1e-9
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilledTonalIconButton(onClick = { vm.step(k, -1) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "${c.label} verringern" }) { Text("−") }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AmpelDot(vm, c, v)
+                Text(
+                    "${fmt(v, c.decimals)} ${c.unit}", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            }
+            // Kurz, was −/+ bewirkt (1.12): nur das Stichwort hinter dem „·“, damit es in die Leiste passt
+            de.k7labor.fahrwerk.physics.Directions.of(k)?.let { d ->
+                Row {
+                    Text("− " + d.minus.substringAfterLast("· "), style = MaterialTheme.typography.labelSmall, color = directionColor(d, -1), maxLines = 1, softWrap = false)
+                    Text("  ", style = MaterialTheme.typography.labelSmall)
+                    Text("+ " + d.plus.substringAfterLast("· "), style = MaterialTheme.typography.labelSmall, color = directionColor(d, 1), maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        FilledTonalIconButton(onClick = { vm.step(k, 1) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "${c.label} erhöhen" }) { Text("+") }
+        Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for ((ck, label) in list) {
+                val ch = !de.k7labor.fahrwerk.physics.Controls.get(ck).isLoad && st.isChanged(ck)
+                FilterChip(selected = ck == k, onClick = { onKey(ck) }, label = { Text(if (ch) "$label •" else label, maxLines = 1, softWrap = false) })
+            }
+        }
+    }
+}
+
 /** Einsteller, die direkt unter dem Bild verstellt werden können (1.9), mit kurzer Beschriftung. */
 private val QUICK = listOf(
     "fReb" to "Zug v", "fLS" to "Druck v langsam", "fHS" to "Druck v schnell", "fPre" to "Vorspannung v",
@@ -720,7 +838,7 @@ private fun QuickAdjust(vm: LabViewModel, st: de.k7labor.fahrwerk.physics.Setup,
                 FilterChip(selected = ck == k, onClick = { onKey(ck) }, label = { Text(if (changed) "$label •" else label, maxLines = 1, softWrap = false) })
             }
         }
-        ControlRow(c, st[k], k in Content.UNSURE_STOCK, { vm.set(k, it) }, { vm.step(k, it) })
+        ControlRow(c, st[k], k in Content.UNSURE_STOCK, { vm.set(k, it) }, { vm.step(k, it) }) { AmpelFor(vm, c, st[k]) }
     }
 }
 
@@ -796,7 +914,7 @@ private fun KnobRow(vm: LabViewModel, st: de.k7labor.fahrwerk.physics.Setup, key
     FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         for (k in keys) {
             val c = de.k7labor.fahrwerk.physics.Controls.get(k)
-            Knob(c, st[k], k in Content.UNSURE_STOCK, { vm.set(k, it) }, { vm.step(k, it) })
+            Knob(c, st[k], k in Content.UNSURE_STOCK, { vm.set(k, it) }, { vm.step(k, it) }) { AmpelMini(vm, c, st[k]) }
         }
     }
 }

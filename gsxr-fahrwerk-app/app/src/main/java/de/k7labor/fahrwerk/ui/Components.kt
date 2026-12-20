@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.text.drawText
 import de.k7labor.fahrwerk.physics.Control
+import de.k7labor.fahrwerk.physics.Direction
+import de.k7labor.fahrwerk.physics.Directions
 import de.k7labor.fahrwerk.physics.Physics
 import de.k7labor.fahrwerk.physics.fmt
 import kotlin.math.abs
@@ -118,7 +120,7 @@ fun NoteCard(n: Physics.Note) {
 
 /** Regler mit −/+ Knöpfen, Serienwert und Kennzeichnung für unsichere Serienwerte. */
 @Composable
-fun ControlRow(c: Control, value: Double, unsureStock: Boolean, onSet: (Double) -> Unit, onStep: (Int) -> Unit) {
+fun ControlRow(c: Control, value: Double, unsureStock: Boolean, onSet: (Double) -> Unit, onStep: (Int) -> Unit, ampel: (@Composable () -> Unit)? = null) {
     val lab = LocalLabColors.current
     val changed = !c.isLoad && abs(value - c.stock) > 1e-9
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -151,6 +153,8 @@ fun ControlRow(c: Control, value: Double, unsureStock: Boolean, onSet: (Double) 
             )
             FilledTonalIconButton(onClick = { onStep(1) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "${c.label} erhöhen" }) { Text("+") }
         }
+        ampel?.invoke()
+        DirectionLabels(c.key)
         Row {
             Text(c.hint, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f).padding(end = 8.dp))
             if (!c.isLoad) {
@@ -161,6 +165,30 @@ fun ControlRow(c: Control, value: Double, unsureStock: Boolean, onSet: (Double) 
                 )
             }
         }
+        ControlExplain(c.key)
+    }
+}
+
+/** Farbe einer Richtungs-Beschriftung (1.12): straffer = warmer Ton, weicher = Blau, ohne Härteänderung = neutral. */
+@Composable
+fun directionColor(d: Direction, side: Int): Color {
+    val lab = LocalLabColors.current
+    return when {
+        d.firm == 0 -> MaterialTheme.colorScheme.onSurfaceVariant
+        d.firm == side -> lab.warn
+        else -> lab.front
+    }
+}
+
+/** Beschriftung unter dem Regler (1.12): links, was „−“ bewirkt, rechts, was „+“ bewirkt. */
+@Composable
+fun DirectionLabels(key: String) {
+    val d = Directions.of(key) ?: return
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "Minus: ${d.minus}. Plus: ${d.plus}." }) {
+        Text("− " + d.minus, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+            color = directionColor(d, -1), modifier = Modifier.weight(1f).padding(end = 6.dp))
+        Text(d.plus + " +", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+            color = directionColor(d, 1), textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
     }
 }
 
