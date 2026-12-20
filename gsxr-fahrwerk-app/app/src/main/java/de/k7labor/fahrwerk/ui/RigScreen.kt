@@ -399,7 +399,7 @@ private fun DriveRig(vm: LabViewModel) {
         }
         if (res != null && selected != null) item {
             val frame = frameAt(res.trace.t, res.trace.size, tPlay)
-            PartPanel(selected, veh, SceneState.fromTrace(res, frame), st, { k, v -> vm.set(k, v) }, { k, d -> vm.step(k, d) })
+            PartPanel(selected, veh, SceneState.fromTrace(res, frame), st, { k, v -> vm.set(k, v) }, { k, d -> vm.step(k, d) }) { c -> AmpelMini(vm, c, st[c.key]) }
         }
         if (res != null && sres != null && ref != null) {
             item { KpiTable(res, sres, prevRes) }
@@ -779,11 +779,24 @@ private fun QuickAdjustBar(vm: LabViewModel, st: de.k7labor.fahrwerk.physics.Set
     val changed = !c.isLoad && abs(v - c.stock) > 1e-9
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilledTonalIconButton(onClick = { vm.step(k, -1) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "${c.label} verringern" }) { Text("−") }
-        Text(
-            "${fmt(v, c.decimals)} ${c.unit}", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-            color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AmpelDot(vm, c, v)
+                Text(
+                    "${fmt(v, c.decimals)} ${c.unit}", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    color = if (changed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+            }
+            // Kurz, was −/+ bewirkt (1.12): nur das Stichwort hinter dem „·“, damit es in die Leiste passt
+            de.k7labor.fahrwerk.physics.Directions.of(k)?.let { d ->
+                Row {
+                    Text("− " + d.minus.substringAfterLast("· "), style = MaterialTheme.typography.labelSmall, color = directionColor(d, -1), maxLines = 1, softWrap = false)
+                    Text("  ", style = MaterialTheme.typography.labelSmall)
+                    Text("+ " + d.plus.substringAfterLast("· "), style = MaterialTheme.typography.labelSmall, color = directionColor(d, 1), maxLines = 1, softWrap = false)
+                }
+            }
+        }
         FilledTonalIconButton(onClick = { vm.step(k, 1) }, modifier = Modifier.size(36.dp).semantics { contentDescription = "${c.label} erhöhen" }) { Text("+") }
         Row(Modifier.weight(1f).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for ((ck, label) in list) {
@@ -823,7 +836,7 @@ private fun QuickAdjust(vm: LabViewModel, st: de.k7labor.fahrwerk.physics.Setup,
                 FilterChip(selected = ck == k, onClick = { onKey(ck) }, label = { Text(if (changed) "$label •" else label, maxLines = 1, softWrap = false) })
             }
         }
-        ControlRow(c, st[k], k in Content.UNSURE_STOCK, { vm.set(k, it) }, { vm.step(k, it) })
+        ControlRow(c, st[k], k in Content.UNSURE_STOCK, { vm.set(k, it) }, { vm.step(k, it) }) { AmpelFor(vm, c, st[k]) }
     }
 }
 
@@ -899,7 +912,7 @@ private fun KnobRow(vm: LabViewModel, st: de.k7labor.fahrwerk.physics.Setup, key
     FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
         for (k in keys) {
             val c = de.k7labor.fahrwerk.physics.Controls.get(k)
-            Knob(c, st[k], k in Content.UNSURE_STOCK, { vm.set(k, it) }, { vm.step(k, it) })
+            Knob(c, st[k], k in Content.UNSURE_STOCK, { vm.set(k, it) }, { vm.step(k, it) }) { AmpelMini(vm, c, st[k]) }
         }
     }
 }

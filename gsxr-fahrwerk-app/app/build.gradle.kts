@@ -13,8 +13,8 @@ android {
         applicationId = "de.k7labor.fahrwerk"
         minSdk = 31
         targetSdk = 37
-        versionCode = 14
-        versionName = "1.11.0"
+        versionCode = 15
+        versionName = "1.12.0"
     }
 
     // Signaturschlüssel liegt NICHT im Repository. Pfad über Umgebungsvariable K7_KEYSTORE_PROPS

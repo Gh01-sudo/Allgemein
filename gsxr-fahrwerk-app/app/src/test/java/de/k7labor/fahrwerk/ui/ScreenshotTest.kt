@@ -20,6 +20,7 @@ import de.k7labor.fahrwerk.MoreTab
 import de.k7labor.fahrwerk.physics.ScenarioId
 import de.k7labor.fahrwerk.physics.Checks
 import org.junit.Rule
+import androidx.compose.ui.test.onFirst
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -81,6 +82,20 @@ class ScreenshotTest {
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(0); pump(2); shot("1a-cockpit-aenderung")
         nav(Tab.SETUP); shot("0-aenderung")
         rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(2); shot("0b-aenderung-einsteller")
+        // 1.12: Richtungs-Beschriftung und aufklappbare Erklärung am Einsteller
+        rule.onAllNodesWithText("Was bewirkt das? ⌄").onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); pump(2)
+        rule.onAllNodesWithText("Woran du es merkst").onFirst().assertExists(); shot("0c-erklaerung")
+        // 1.12: Ampel unter den sichtbaren Einstellern (rechnet im Hintergrund, sobald die Hauptrechnung fertig ist)
+        rule.onNode(hasScrollToIndexAction()).performScrollToIndex(4); pump(2)
+        for (i in 0 until 400) {
+            pump(1, 300)
+            if (vm.sweeps.value.size >= 2 && vm.sweepBusy.value == null) break
+        }
+        pump(2)
+        shot("0d-ampel")
+        org.junit.Assert.assertTrue("Ampel nicht gerechnet", vm.sweeps.value.isNotEmpty())
+        println("AMPEL keys=" + vm.sweeps.value.keys)
+        rule.onAllNodes(hasContentDescription("Ampel ", substring = true), useUnmergedTree = true).onFirst().assertExists()
         rule.runOnUiThread { vm.setTheme(de.k7labor.fahrwerk.data.ThemeMode.DARK) }; pump(2); shot("17-einstellen-dunkel")
         nav(Tab.COCKPIT); shot("16-cockpit-dunkel")
         rule.runOnUiThread { vm.setTheme(de.k7labor.fahrwerk.data.ThemeMode.AUTO); vm.loadStock() }; pump(2)
@@ -128,7 +143,7 @@ class ScreenshotTest {
         org.junit.Assert.assertSame(before, vm.prevRun.value)
         org.junit.Assert.assertTrue(vm.changes.value.toString(), vm.changes.value.any { it.contains("6 → 3") })
         rule.onNodeWithText("Hier verstellen", substring = true).assertExists()
-        rule.onNodeWithText("Note", substring = true).assertExists()
+        rule.onNode(androidx.compose.ui.test.hasText("Note", substring = true) and !androidx.compose.ui.test.hasClickAction()).assertExists()  // Deltaleiste; Ampeltexte sind antippbar
         shot("18-pruefstand-oben")
         scrollTo(4); shot("18a-pruefstand-vorher")
         scrollTo(5); shot("18b-messwerte-delta")
