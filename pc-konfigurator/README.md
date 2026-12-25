@@ -90,7 +90,7 @@ Interaktiver PC-Konfigurator: Du wählst die Teile, die dir wichtig sind, und di
 - **Zweiter Preis je Teil:** Neben dem Bestpreis (Geizhals-Daten) zeigt jedes Teil den Preis bei **alternate.de** mit Lieferstatus (grüner Punkt = sofort lieferbar) und direktem Produktlink, ebenso im Auswahlfenster, als Spalte im Vergleich und in der Einkaufsliste.
 - **„Alles bei Alternate“:** Zusammenfassung und Einkaufsliste rechnen die Summe bei einem Shop aus und zeigen den Aufpreis gegenüber den Bestpreisen. Teile, die es dort nicht gibt, gehen mit dem Bestpreis ein und werden genannt.
 - **Alternate-Fertig-PCs:** 10 Systeme von 1.199 € bis 4.999 € (Alternate-eigene Gaming-PCs, Gigabyte Aorus, MSI, Thermaltake, ASUS ROG) im Fertig-PC-Vergleich, im Diagramm und im Ranking.
-- Die Zuordnung zu den Teilen läuft automatisch über Modellnummer, Kapazität, Kit und Latenz; generalüberholte Ware und abweichende Varianten werden ausgeschlossen. Stand der Alternate-Preise: 25.11.2026 (213 Zuordnungen).
+- Die Zuordnung zu den Teilen läuft automatisch über Modellnummer, Kapazität, Kit und Latenz; generalüberholte Ware und abweichende Varianten werden ausgeschlossen. Stand der Alternate-Preise: 25.12.2026 (239 Zuordnungen).
 
 ## Tests
 `node pc-konfigurator/tests/run.js` prüft mit Playwright (Chromium):
@@ -135,7 +135,16 @@ Interaktiver PC-Konfigurator: Du wählst die Teile, die dir wichtig sind, und di
 - Reihenfolge: Wichtigstes zuerst; jeder Abschnitt lässt sich einklappen, der Zustand wird gemerkt.
 
 ## Preise
-Teile mit „Preis geprüft“ wurden zwischen dem 9. und 25. November 2026 recherchiert; am 25.11. wurden alle Teilepreise und Grafikkarten-Modelle erneut geprüft (62 Preise angepasst) und 15 aktuelle Teile ergänzt (u. a. günstigere ITX- und mATX-Mainboards, Fractal Ridge, Jonsbo Z20, NZXT H6 Flow, Crucial T710, 128-GB-Kit); Fertig-PCs, Laptops und Konsolen stammen vom 21./22.11., alle anderen Preise sind daraus hochgerechnete Schätzungen. RAM und SSDs sind seit
+Stand 25.12.2026, 346 Teile. Jedes Teil zeigt, woher sein Preis kommt:
+- **Preis geprüft:** günstigstes deutsches Angebot vom 25.12.2026 (hardwaredealz.com, ohne Versand). Gilt für Prozessoren, Grafikkarten, die meisten Netzteile und Gehäuse sowie einige RAM-Kits und Kühler.
+- **Fortgeschrieben:** Bestpreis vom 25.11.2026, angepasst an die Preisentwicklung desselben Teils bei Alternate.
+- **Geschätzt:** kein neuer Einzelpreis gefunden; Novemberpreis mit der mittleren Entwicklung der Kategorie fortgeschrieben. Die Automatik schlägt solche Teile nicht vor, solange es ein vergleichbares mit belegtem Preis gibt.
+
+Fertig-PCs, Laptops und Konsolen stammen vom November 2026. Der PCGH-Preisvergleich wird nicht mehr abgefragt, weil seine `robots.txt` automatische Abrufe untersagt.
+
+**Preise neu abfragen:** `python3 pc-konfigurator/preise/abfrage.py` holt für alle Einträge in `preise/quellen.json` (Teil → hardwaredealz-Produkt) das günstigste Angebot, etwa eine Seite pro Sekunde, und gibt Teil, Preis und Shop aus.
+
+RAM und SSDs sind seit
 Ende 2025 wegen knapper Speicherproduktion deutlich teurer und schwanken stark. Vor dem Kauf aktuelle Preise prüfen.
 Die Teiledatenbank steht oben im `<script>` von `index.html` (Objekt `DB`) und lässt sich dort anpassen.
 

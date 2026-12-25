@@ -1392,3 +1392,8 @@ Geprüft wurden die 15 neuen Teile, rund 30 der 62 Preisänderungen (alle 23 Gra
   - Eine Reserve von 3 oder 5 % ist wählbar.
   - Bei Bestpreis-Planung erscheint ein Hinweis, wenn der Alternate-Einkauf über dem Budget läge.
   - Geprüft in 120 Browser-Fällen (beide Grundlagen, mit und ohne Reserve, alle Baugrößen) ohne Konflikt oder Überschreitung.
+
+## Datenquellen (25.12.2026)
+- **Befund:** Frühere Abfragen (November) liefen automatisiert über den PCGH-Preisvergleich. Dessen `robots.txt` erlaubt das nicht. Die Quelle wird nicht mehr automatisch abgefragt.
+- **Ersatz:** hardwaredealz.com (Produktseiten erlaubt, Zuordnung meist über die Artikelnummer) und Alternate. Alternate zeigte nach rund 200 Seiten eine Bot-Prüfung; die Abfrage wurde dort beendet, statt sie zu umgehen.
+- **Lücke:** Für Mainboards, SSDs, viele RAM-Kits, Kühler und Zubehör gibt es keinen neuen Bestpreis. Diese Preise sind fortgeschrieben oder geschätzt und so gekennzeichnet.

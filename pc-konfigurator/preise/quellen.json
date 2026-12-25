@@ -1,0 +1,1250 @@
+{
+"ar-f36sb": {
+"kat": "cooler",
+"ids": [
+34288
+]
+},
+"ar-p12pro-5": {
+"kat": "fan",
+"ids": [
+29364
+]
+},
+"ar-p12pro-argb-3": {
+"kat": "fan",
+"ids": [
+30038
+]
+},
+"ar-p14pro-5": {
+"kat": "fan",
+"ids": [
+30120
+]
+},
+"bq-dp14-1000": {
+"kat": "psu",
+"ids": [
+31261
+]
+},
+"bq-dr6": {
+"kat": "cooler",
+"ids": [
+34290
+]
+},
+"bq-drp6": {
+"kat": "cooler",
+"ids": [
+34291
+]
+},
+"bq-pb501": {
+"kat": "case",
+"ids": [
+23458
+]
+},
+"bq-pp13m-1000": {
+"kat": "psu",
+"ids": [
+28921
+]
+},
+"bq-pp13m-1200": {
+"kat": "psu",
+"ids": [
+33020
+]
+},
+"bq-pp13m-550": {
+"kat": "psu",
+"ids": [
+28917
+]
+},
+"bq-pp13m-650": {
+"kat": "psu",
+"ids": [
+28918
+]
+},
+"bq-pp13m-750": {
+"kat": "psu",
+"ids": [
+28919
+]
+},
+"bq-pp13m-850": {
+"kat": "psu",
+"ids": [
+28920
+]
+},
+"bq-sb802": {
+"kat": "case",
+"ids": [
+14084,
+14085
+]
+},
+"bq-shb800dx": {
+"kat": "case",
+"ids": [
+14074
+]
+},
+"c-2x16-6000c32": {
+"kat": "ram",
+"ids": [
+81759
+]
+},
+"c-2x16-6000c38": {
+"kat": "ram",
+"ids": [
+63396
+]
+},
+"c-2x8-6000c36": {
+"kat": "ram",
+"ids": [
+34161
+]
+},
+"cor-hx1500i": {
+"kat": "psu",
+"ids": [
+26876
+]
+},
+"cor-rm1000e": {
+"kat": "psu",
+"ids": [
+24644
+]
+},
+"cor-rm1000x": {
+"kat": "psu",
+"ids": [
+22070
+]
+},
+"cor-rm650e": {
+"kat": "psu",
+"ids": [
+24645
+]
+},
+"cor-rm750e": {
+"kat": "psu",
+"ids": [
+24600
+]
+},
+"cor-rm750x": {
+"kat": "psu",
+"ids": [
+22071
+]
+},
+"cor-rm850e": {
+"kat": "psu",
+"ids": [
+24601
+]
+},
+"cor-rm850x": {
+"kat": "psu",
+"ids": [
+22072
+]
+},
+"cor-sf1000": {
+"kat": "psu",
+"ids": [
+7760
+]
+},
+"cor-sf750": {
+"kat": "psu",
+"ids": [
+7761
+]
+},
+"cor-sf850": {
+"kat": "psu",
+"ids": [
+7762
+]
+},
+"fd-define7": {
+"kat": "case",
+"ids": [
+14433
+]
+},
+"fd-meshify3": {
+"kat": "case",
+"ids": [
+28333
+]
+},
+"fd-north": {
+"kat": "case",
+"ids": [
+14513
+]
+},
+"fd-northxl": {
+"kat": "case",
+"ids": [
+14517
+]
+},
+"fd-pop-air": {
+"kat": "case",
+"ids": [
+14519,
+14520
+]
+},
+"fd-pop2-air": {
+"kat": "case",
+"ids": [
+33138
+]
+},
+"fd-popmini-rgb": {
+"kat": "case",
+"ids": [
+14528
+]
+},
+"fd-ridge": {
+"kat": "case",
+"ids": [
+14540
+]
+},
+"fd-terra": {
+"kat": "case",
+"ids": [
+14544
+]
+},
+"fd-torrentc": {
+"kat": "case",
+"ids": [
+14550
+]
+},
+"gs-2x16-6000": {
+"kat": "ram",
+"ids": [
+66346
+]
+},
+"i5-14400f": {
+"kat": "cpu",
+"ids": [
+2215
+]
+},
+"i5-14600kf": {
+"kat": "cpu",
+"ids": [
+1114
+]
+},
+"i7-14700kf": {
+"kat": "cpu",
+"ids": [
+1181
+]
+},
+"jonsbo-z20": {
+"kat": "case",
+"ids": [
+14841
+]
+},
+"ll-a3": {
+"kat": "case",
+"ids": [
+14999
+]
+},
+"ll-a4h2o": {
+"kat": "case",
+"ids": [
+34019
+]
+},
+"ll-b4": {
+"kat": "case",
+"ids": [
+62933
+]
+},
+"ll-lancool207": {
+"kat": "case",
+"ids": [
+22514
+]
+},
+"ll-lancool216": {
+"kat": "case",
+"ids": [
+15013
+]
+},
+"ll-lancool217": {
+"kat": "case",
+"ids": [
+28183
+]
+},
+"ll-o11vc": {
+"kat": "case",
+"ids": [
+22923
+]
+},
+"m-asrock-rx-9060-xt-steel-legend-16gb-oc": {
+"kat": "gpu",
+"ids": [
+29129
+]
+},
+"m-asrock-rx-9070-challenger": {
+"kat": "gpu",
+"ids": [
+25289
+]
+},
+"m-asrock-rx-9070-xt-steel-legend": {
+"kat": "gpu",
+"ids": [
+25436
+]
+},
+"m-asrock-rx-9070-xt-steel-legend-dark": {
+"kat": "gpu",
+"ids": [
+25288
+]
+},
+"m-asus-dual-rtx-5060-oc": {
+"kat": "gpu",
+"ids": [
+28419
+]
+},
+"m-asus-dual-rtx-5060-ti-oc": {
+"kat": "gpu",
+"ids": [
+26839
+]
+},
+"m-asus-dual-rtx-5070-oc": {
+"kat": "gpu",
+"ids": [
+28032
+]
+},
+"m-asus-prime-rtx-5060-oc": {
+"kat": "gpu",
+"ids": [
+28420
+]
+},
+"m-asus-prime-rtx-5060-ti-oc": {
+"kat": "gpu",
+"ids": [
+26841
+]
+},
+"m-asus-prime-rtx-5070-ti-oc": {
+"kat": "gpu",
+"ids": [
+25223
+]
+},
+"m-asus-prime-rtx-5080-oc": {
+"kat": "gpu",
+"ids": [
+25130
+]
+},
+"m-asus-prime-rx-9070-oc": {
+"kat": "gpu",
+"ids": [
+25393
+]
+},
+"m-asus-rog-astral-rtx-5090-oc": {
+"kat": "gpu",
+"ids": [
+26216
+]
+},
+"m-asus-t1-rtx-5070-oc-edition": {
+"kat": "gpu",
+"ids": [
+33588
+]
+},
+"m-asus-tuf-gaming-rtx-5060-oc": {
+"kat": "gpu",
+"ids": [
+28421
+]
+},
+"m-asus-tuf-gaming-rtx-5060-ti-oc": {
+"kat": "gpu",
+"ids": [
+26844
+]
+},
+"m-asus-tuf-gaming-rtx-5070-oc": {
+"kat": "gpu",
+"ids": [
+25359
+]
+},
+"m-asus-tuf-gaming-rtx-5070-ti-oc": {
+"kat": "gpu",
+"ids": [
+25168
+]
+},
+"m-asus-tuf-gaming-rtx-5080-oc": {
+"kat": "gpu",
+"ids": [
+24951
+]
+},
+"m-asus-tuf-gaming-rtx-5090-oc": {
+"kat": "gpu",
+"ids": [
+25076
+]
+},
+"m-gainward-rtx-5090-phantom": {
+"kat": "gpu",
+"ids": [
+25624
+]
+},
+"m-gigabyte-aorus-rtx-5070-ti-master": {
+"kat": "gpu",
+"ids": [
+25339
+]
+},
+"m-gigabyte-aorus-rtx-5080-master": {
+"kat": "gpu",
+"ids": [
+25396
+]
+},
+"m-gigabyte-aorus-rtx-5080-master-ice": {
+"kat": "gpu",
+"ids": [
+25548
+]
+},
+"m-gigabyte-aorus-rtx-5090-master-32g": {
+"kat": "gpu",
+"ids": [
+25499
+]
+},
+"m-gigabyte-aorus-rtx-5090-master-ice-32g": {
+"kat": "gpu",
+"ids": [
+26367
+]
+},
+"m-gigabyte-aorus-rtx-5090-stealth-ice-32g": {
+"kat": "gpu",
+"ids": [
+29659
+]
+},
+"m-gigabyte-rtx-5060-oc-low-profile-8g": {
+"kat": "gpu",
+"ids": [
+28496
+]
+},
+"m-gigabyte-rtx-5060-ti-gaming-oc": {
+"kat": "gpu",
+"ids": [
+26849
+]
+},
+"m-gigabyte-rtx-5060-ti-windforce-max-oc": {
+"kat": "gpu",
+"ids": [
+30327
+]
+},
+"m-gigabyte-rtx-5060-ti-windforce-oc": {
+"kat": "gpu",
+"ids": [
+27905
+]
+},
+"m-gigabyte-rtx-5060-windforce-max-oc-8g": {
+"kat": "gpu",
+"ids": [
+30125
+]
+},
+"m-gigabyte-rtx-5060-windforce-max-oc-v2-8g": {
+"kat": "gpu",
+"ids": [
+65664
+]
+},
+"m-gigabyte-rtx-5070-eagle-oc-sff": {
+"kat": "gpu",
+"ids": [
+25439
+]
+},
+"m-gigabyte-rtx-5070-gaming-oc": {
+"kat": "gpu",
+"ids": [
+25440
+]
+},
+"m-gigabyte-rtx-5070-ti-eagle-oc-sff": {
+"kat": "gpu",
+"ids": [
+25472
+]
+},
+"m-gigabyte-rtx-5070-ti-gaming-oc": {
+"kat": "gpu",
+"ids": [
+25194
+]
+},
+"m-gigabyte-rtx-5070-ti-windforce-oc-sff": {
+"kat": "gpu",
+"ids": [
+25199
+]
+},
+"m-gigabyte-rtx-5070-windforce-oc-sff": {
+"kat": "gpu",
+"ids": [
+25611
+]
+},
+"m-gigabyte-rtx-5080-aero-oc-sff": {
+"kat": "gpu",
+"ids": [
+25342
+]
+},
+"m-gigabyte-rtx-5080-gaming-oc": {
+"kat": "gpu",
+"ids": [
+24952
+]
+},
+"m-gigabyte-rtx-5080-windforce-oc-sff": {
+"kat": "gpu",
+"ids": [
+25071
+]
+},
+"m-gigabyte-rtx-5080-windforce-oc-sff-v2": {
+"kat": "gpu",
+"ids": [
+66681
+]
+},
+"m-gigabyte-rtx-5090-gaming-oc-32g": {
+"kat": "gpu",
+"ids": [
+25228
+]
+},
+"m-gigabyte-rx-9060-xt-gaming-oc": {
+"kat": "gpu",
+"ids": [
+29134
+]
+},
+"m-gigabyte-rx-9070-gaming-oc": {
+"kat": "gpu",
+"ids": [
+25381
+]
+},
+"m-gigabyte-rx-9070-xt-gaming-oc": {
+"kat": "gpu",
+"ids": [
+25382
+]
+},
+"m-gigabyte-rx-9070-xt-gaming-oc-ice": {
+"kat": "gpu",
+"ids": [
+31589
+]
+},
+"m-inno3d-rtx-5070-ti-x3": {
+"kat": "gpu",
+"ids": [
+25230
+]
+},
+"m-inno3d-rtx-5070-ti-x3-oc": {
+"kat": "gpu",
+"ids": [
+25229
+]
+},
+"m-inno3d-rtx-5080-x3-oc": {
+"kat": "gpu",
+"ids": [
+24942
+]
+},
+"m-msi-rtx-5060-8g-gaming-oc": {
+"kat": "gpu",
+"ids": [
+28430
+]
+},
+"m-msi-rtx-5060-8g-ventus-2x-oc": {
+"kat": "gpu",
+"ids": [
+28432
+]
+},
+"m-msi-rtx-5060-ti-gaming-trio-oc": {
+"kat": "gpu",
+"ids": [
+26852
+]
+},
+"m-msi-rtx-5060-ti-ventus-2x-oc-plus": {
+"kat": "gpu",
+"ids": [
+26853
+]
+},
+"m-msi-rtx-5070-gaming-trio-oc": {
+"kat": "gpu",
+"ids": [
+25363
+]
+},
+"m-msi-rtx-5070-ti-gaming-trio-oc": {
+"kat": "gpu",
+"ids": [
+26368
+]
+},
+"m-msi-rtx-5070-ti-ventus-3x-oc": {
+"kat": "gpu",
+"ids": [
+25183
+]
+},
+"m-msi-rtx-5070-ventus-2x-oc": {
+"kat": "gpu",
+"ids": [
+25496
+]
+},
+"m-msi-rtx-5080-gaming-trio-oc": {
+"kat": "gpu",
+"ids": [
+25131
+]
+},
+"m-palit-rtx-5060-ti-infinity-3": {
+"kat": "gpu",
+"ids": [
+26856
+]
+},
+"m-palit-rtx-5070-ti-gamingpro-s-oc": {
+"kat": "gpu",
+"ids": [
+29822
+]
+},
+"m-pny-rtx-5070-ti-slim-oc": {
+"kat": "gpu",
+"ids": [
+62696
+]
+},
+"m-pny-rtx-5080-argb-epic-x-rgb-overclocked": {
+"kat": "gpu",
+"ids": [
+25110
+]
+},
+"m-pny-rtx-5080-overclocked-triple-fan": {
+"kat": "gpu",
+"ids": [
+25111
+]
+},
+"m-powercolor-hellhound-rx-9060-xt": {
+"kat": "gpu",
+"ids": [
+29136
+]
+},
+"m-powercolor-reaper-rx-9060-xt": {
+"kat": "gpu",
+"ids": [
+29138
+]
+},
+"m-powercolor-reaper-rx-9070": {
+"kat": "gpu",
+"ids": [
+25366
+]
+},
+"m-powercolor-reaper-rx-9070-xt": {
+"kat": "gpu",
+"ids": [
+25400
+]
+},
+"m-sapphire-nitro-rx-9060-xt": {
+"kat": "gpu",
+"ids": [
+29140
+]
+},
+"m-sapphire-nitro-rx-9070": {
+"kat": "gpu",
+"ids": [
+25385
+]
+},
+"m-sapphire-nitro-rx-9070-xt": {
+"kat": "gpu",
+"ids": [
+25384
+]
+},
+"m-sapphire-pulse-rx-9060-xt": {
+"kat": "gpu",
+"ids": [
+29141
+]
+},
+"m-sapphire-pulse-rx-9070": {
+"kat": "gpu",
+"ids": [
+25368
+]
+},
+"m-sapphire-pulse-rx-9070-xt": {
+"kat": "gpu",
+"ids": [
+25386
+]
+},
+"m-sapphire-pure-rx-9060-xt": {
+"kat": "gpu",
+"ids": [
+29143
+]
+},
+"m-sapphire-pure-rx-9070": {
+"kat": "gpu",
+"ids": [
+25387
+]
+},
+"m-xfx-mercury-rx-9070-xt-oc-gaming-edition": {
+"kat": "gpu",
+"ids": [
+25402
+]
+},
+"m-xfx-swift-rx-9060-xt-oc-gaming-edition": {
+"kat": "gpu",
+"ids": [
+29145
+]
+},
+"m-xfx-swift-rx-9060-xt-oc-triple-fan-gamin": {
+"kat": "gpu",
+"ids": [
+29147
+]
+},
+"m-xfx-swift-rx-9070-xt-triple-fan-gaming-e": {
+"kat": "gpu",
+"ids": [
+25429
+]
+},
+"m-xfx-swift-rx-9070-xt-white-triple-fan": {
+"kat": "gpu",
+"ids": [
+25445
+]
+},
+"m-zotac-gaming-rtx-5060-ti-twin-edge-oc": {
+"kat": "gpu",
+"ids": [
+26890
+]
+},
+"m-zotac-gaming-rtx-5060-twin-edge-oc": {
+"kat": "gpu",
+"ids": [
+28439
+]
+},
+"m-zotac-gaming-rtx-5070-solid-oc": {
+"kat": "gpu",
+"ids": [
+25504
+]
+},
+"m-zotac-gaming-rtx-5070-ti-solid-sff-oc": {
+"kat": "gpu",
+"ids": [
+26586
+]
+},
+"m-zotac-gaming-rtx-5070-twin-edge-oc": {
+"kat": "gpu",
+"ids": [
+26816
+]
+},
+"m-zotac-gaming-rtx-5080-amp-extreme-infini": {
+"kat": "gpu",
+"ids": [
+25201
+]
+},
+"m-zotac-gaming-rtx-5080-solid-core-oc": {
+"kat": "gpu",
+"ids": [
+25631
+]
+},
+"m-zotac-gaming-rtx-5090-amp-extreme-infini": {
+"kat": "gpu",
+"ids": [
+25346
+]
+},
+"montech-903": {
+"kat": "case",
+"ids": [
+15111
+]
+},
+"montech-xr": {
+"kat": "case",
+"ids": [
+22229
+]
+},
+"msi-a1000gl": {
+"kat": "psu",
+"ids": [
+22096
+]
+},
+"msi-a750gl": {
+"kat": "psu",
+"ids": [
+4054
+]
+},
+"msi-a750gls": {
+"kat": "psu",
+"ids": [
+29243
+]
+},
+"msi-a850gl": {
+"kat": "psu",
+"ids": [
+4056
+]
+},
+"msi-a850gls": {
+"kat": "psu",
+"ids": [
+29244
+]
+},
+"nc-a12x25g2": {
+"kat": "fan",
+"ids": [
+29395,
+29396,
+34441
+]
+},
+"nzxt-h5flow24": {
+"kat": "case",
+"ids": [
+22309
+]
+},
+"nzxt-h6flow": {
+"kat": "case",
+"ids": [
+15210
+]
+},
+"nzxt-h7flow24": {
+"kat": "case",
+"ids": [
+15217
+]
+},
+"ph-xtpro-ultra": {
+"kat": "case",
+"ids": [
+15280
+]
+},
+"pv-2x16-6000c36": {
+"kat": "ram",
+"ids": [
+34199
+]
+},
+"pv-2x32-6000c36": {
+"kat": "ram",
+"ids": [
+78984
+]
+},
+"r5-7500x3d": {
+"kat": "cpu",
+"ids": [
+31579
+]
+},
+"r5-7600": {
+"kat": "cpu",
+"ids": [
+1854
+]
+},
+"r5-7600x": {
+"kat": "cpu",
+"ids": [
+1856
+]
+},
+"r5-8400f": {
+"kat": "cpu",
+"ids": [
+6424
+]
+},
+"r5-8500g": {
+"kat": "cpu",
+"ids": [
+2352
+]
+},
+"r5-8600g": {
+"kat": "cpu",
+"ids": [
+2353
+]
+},
+"r5-9600": {
+"kat": "cpu",
+"ids": [
+25156
+]
+},
+"r5-9600x": {
+"kat": "cpu",
+"ids": [
+21762
+]
+},
+"r7-7700": {
+"kat": "cpu",
+"ids": [
+32797
+]
+},
+"r7-7800x3d": {
+"kat": "cpu",
+"ids": [
+1880
+]
+},
+"r7-9700x": {
+"kat": "cpu",
+"ids": [
+21761
+]
+},
+"r7-9800x3d": {
+"kat": "cpu",
+"ids": [
+23412
+]
+},
+"r7-9850x3d": {
+"kat": "cpu",
+"ids": [
+33161
+]
+},
+"r9-9900x": {
+"kat": "cpu",
+"ids": [
+21772
+]
+},
+"r9-9900x3d": {
+"kat": "cpu",
+"ids": [
+25511
+]
+},
+"r9-9950x": {
+"kat": "cpu",
+"ids": [
+21773
+]
+},
+"r9-9950x3d": {
+"kat": "cpu",
+"ids": [
+25512
+]
+},
+"r9-9950x3d2": {
+"kat": "cpu",
+"ids": [
+33577
+]
+},
+"rtx5050": {
+"kat": "gpu",
+"ids": [
+29660,
+29661,
+30562,
+29680,
+29678,
+29553,
+29554,
+29593,
+32008,
+33590,
+29559,
+29560,
+29561,
+29874,
+30579,
+30126,
+30134,
+29596,
+29556,
+29981,
+30089,
+29682,
+30053
+]
+},
+"rtx5060ti-8": {
+"kat": "gpu",
+"ids": [
+26948,
+30563,
+33201,
+67479,
+26842,
+26868,
+26840,
+29975,
+32065,
+26845,
+27932,
+27933,
+27934,
+27935,
+27936,
+28169,
+26875,
+26974,
+26975,
+33548,
+27998,
+28498,
+28877,
+26850,
+26902,
+27943,
+28170,
+67682,
+26855,
+28203,
+28217,
+30182,
+73671,
+26846,
+28097,
+28868,
+30337,
+30338
+]
+},
+"rx9060xt-8": {
+"kat": "gpu",
+"ids": [
+29142,
+30576,
+29146,
+29148,
+81988,
+29139,
+29137,
+29132,
+29130,
+28879,
+29135
+]
+},
+"rx9070gre": {
+"kat": "gpu",
+"ids": [
+33610,
+33613,
+33614,
+88687,
+33606,
+33605,
+33607,
+33585,
+73603,
+33593,
+33578
+]
+},
+"sea-focusgx-1000": {
+"kat": "psu",
+"ids": [
+22491
+]
+},
+"sea-focusgx-750": {
+"kat": "psu",
+"ids": [
+22492
+]
+},
+"sea-focusgx-850": {
+"kat": "psu",
+"ids": [
+22493
+]
+},
+"sea-gx1200": {
+"kat": "psu",
+"ids": [
+4188
+]
+},
+"tr-pa120d": {
+"kat": "cooler",
+"ids": [
+82540
+]
+},
+"tr-pa120se": {
+"kat": "cooler",
+"ids": [
+67293
+]
+},
+"tr-ps120se": {
+"kat": "cooler",
+"ids": [
+82532
+]
+},
+"u5-225": {
+"kat": "cpu",
+"ids": [
+24595,
+24596
+]
+},
+"u5-225f": {
+"kat": "cpu",
+"ids": [
+24596
+]
+},
+"u5-245k": {
+"kat": "cpu",
+"ids": [
+22738
+]
+},
+"u5-245kf": {
+"kat": "cpu",
+"ids": [
+22739
+]
+},
+"u5-250kp": {
+"kat": "cpu",
+"ids": [
+33576
+]
+},
+"u7-265k": {
+"kat": "cpu",
+"ids": [
+22740
+]
+},
+"u7-265kf": {
+"kat": "cpu",
+"ids": [
+22741
+]
+},
+"u7-270kp": {
+"kat": "cpu",
+"ids": [
+33575
+]
+},
+"u9-285k": {
+"kat": "cpu",
+"ids": [
+22742
+]
+}
+}
