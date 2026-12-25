@@ -1397,3 +1397,14 @@ Geprüft wurden die 15 neuen Teile, rund 30 der 62 Preisänderungen (alle 23 Gra
 - **Befund:** Frühere Abfragen (November) liefen automatisiert über den PCGH-Preisvergleich. Dessen `robots.txt` erlaubt das nicht. Die Quelle wird nicht mehr automatisch abgefragt.
 - **Ersatz:** hardwaredealz.com (Produktseiten erlaubt, Zuordnung meist über die Artikelnummer) und Alternate. Alternate zeigte nach rund 200 Seiten eine Bot-Prüfung; die Abfrage wurde dort beendet, statt sie zu umgehen.
 - **Lücke:** Für Mainboards, SSDs, viele RAM-Kits, Kühler und Zubehör gibt es keinen neuen Bestpreis. Diese Preise sind fortgeschrieben oder geschätzt und so gekennzeichnet.
+
+## Runde 13 (25.12.2026): Preise und Kombinationen doppelt geprüft
+**Preise**
+- Zweiter, unabhängiger Abruf aller 278 Produktseiten: 189 belegte Teile stimmen, 4 korrigiert (Palit RTX 5070 Ti GamingPro-S OC 1.479 → 1.605 €, Pure Power 13 M 550 W, Seasonic Focus GX-850 und GX-1000).
+- 139 Alternate-Links mit zweiter Quelle verglichen: alle zeigen auf dasselbe Produkt. 3 weitere entfernt (Windows 11 Home/Pro führten zur französischen Version, Logitech MK540 zum US-Layout).
+- 16 hochgerechnete Preise waren zu niedrig und wurden angehoben. Untergrenze: 83 % des Alternate-Preises, bei RAM und SSD 90 %.
+
+**Kombinationen**
+- Eigener Prüfer ohne App-Regeln (Sockel, RAM, Maße, Radiator, Netzteil, Kühlung, Budgetsumme) im echten App-Code: im Schlussstand rund 4.000 freie und 2.600 Fälle mit behaltenen Teilen, über alle Zwischenstände mehr als 50.000. Kein Konflikt, keine Abweichung von der App-Prüfung, kein behaltenes Teil geändert, kein Budget ohne Hinweis überschritten.
+- Behoben: Planungsaufschlag bei Alternate verschenkte Budget; RAM/SSD wurden gleich auf die kleinste statt auf die nächstkleinere Größe gekürzt; Büro-PC mit teurer CPU statt mehr RAM; Gehäuse mit reinem SFX-Netzteil ohne Blick auf den Netzteilpreis; 1500-W-Netzteil aus Restbudget; mATX-Board im ATX-Gehäuse als letzte Sparstufe fehlte; Ryzen 9 7900X trotz Schätzpreis gewählt.
+- Bekannt: RAM- und SSD-Wunsch gehen vor Bildrate. Mehr Budget kann deshalb weniger FPS bringen, wenn dadurch der RAM-Wunsch wieder erfüllt wird (6 von 1.800 Budgetstufen).

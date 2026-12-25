@@ -165,6 +165,13 @@ const ok=(name,cond,info)=>{if(cond){pass++;console.log('  ✓',name);}else{fail
   await p3.click('#tab-su');await p3.waitForTimeout(300);
   ok('Roadmap nennt das Budget als Grenze',/Budget ausgeschöpft/.test(await p3.textContent('.su-road')));
 
+  console.log('Büro-Profil und Preis-Herkunft');
+  await p.click('#tab-konfig');await p.waitForTimeout(200);
+  if(await p.isEnabled('#slots [data-act=releaseAll]')){await p.click('#slots [data-act=releaseAll]');await p.waitForTimeout(300);}
+  await p.click('#profileSeg [data-profile=office]');await p.waitForTimeout(300);await p.fill('#budget','2500');await p.waitForTimeout(800);
+  const of=await picks();ok('Büro-PC ohne Grafikkarte trotz hohem Budget',of.gpu==='none',of);
+  ok('jedes Teil nennt seine Preis-Herkunft',await p.$$eval('#slots .slot .links',x=>x.length>=5&&x.every(l=>/Preis (geprüft|fortgeschrieben|geschätzt)/i.test(l.textContent))));
+
   console.log('Handy (390 px)');
   const m=await b.newPage({viewport:{width:390,height:844}});m.on('pageerror',e=>errs.push(e.message));
   await m.goto(URL);await m.waitForTimeout(400);
