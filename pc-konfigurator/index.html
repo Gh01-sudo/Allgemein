@@ -1583,7 +1583,8 @@ const PROFILE_NAME={gaming:"Gaming",office:"Büro & Alltag",creator:"Kreativ & W
 const START={id:"mine",params:{mix:60,res:3,fps:60,ram:32,storage:2000,quiet:80,size:"ATX"},name:"Deine Konfiguration",hint:"4K-Gaming + Kreativ",profile:"creator",budget:null,user:{cpu:"r9-9900x",cooler:"ar-lf3-360",board:"msi-b850-tomahawk",ram:"gs-2x16-6000",gpu:"rtx5070ti",ssd:"s9100-2",psu:"cor-rm850e","case":"bq-sb802"}};
 
 DB.ssd2=DB.ssd;
-const BY={};for(const c in DB){BY[c]={};for(const p of DB[c])BY[c][p.id]=p;}
+/* Ohne Prototyp: Kennungen aus Links oder Dateien wie „constructor“ dürfen nichts finden */
+const BY=Object.create(null);for(const c in DB){BY[c]=Object.create(null);for(const p of DB[c])BY[c][p.id]=p;}
 const get=(cat,id)=>BY[cat]&&BY[cat][id];
 const eurFmt=new Intl.NumberFormat("de-DE",{style:"currency",currency:"EUR",maximumFractionDigits:0});
 const eur=n=>eurFmt.format(n);
@@ -1601,7 +1602,7 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
 function cleanParams(src){
   const params=Object.assign({},DEF_PARAMS);
   if(src&&typeof src==="object")for(const k in DEF_PARAMS){const v=src[k];if(typeof v===typeof DEF_PARAMS[k]&&(typeof v!=="number"||isFinite(v)))params[k]=v;}
-  if(!FORM_FIT[params.size])params.size=DEF_PARAMS.size;
+  if(!SIZE_STEPS.includes(params.size))params.size=DEF_PARAMS.size;
   if(!(Number.isInteger(params.res)&&params.res>=0&&params.res<RES.length))params.res=DEF_PARAMS.res;
   params.mix=clamp(params.mix,0,100);params.quiet=clamp(params.quiet,0,100);
   if(!(params.fps>0))params.fps=DEF_PARAMS.fps;if(!(params.ram>0))params.ram=DEF_PARAMS.ram;if(!(params.storage>0))params.storage=DEF_PARAMS.storage;
@@ -1615,7 +1616,7 @@ function load(){
     const picks={};
     for(const c in s.picks){const v=s.picks[c];if(v&&get(c,v.id)&&(v.src==="user"||v.src==="auto"))picks[c]={id:v.id,src:v.src};}
     const params=cleanParams(s.params);
-    state={profile:WEIGHTS[s.profile]?s.profile:"gaming",budget:(typeof s.budget==="number"&&s.budget>0)?s.budget:null,bBasis:cleanBasis(s.bBasis),bReserve:cleanReserve(s.bReserve),auto:s.auto!==false,picks,params,view:["dash","ov","cmp","up","su","chk"].includes(s.view)?s.view:"konfig"};
+    state={profile:Object.keys(WEIGHTS).includes(s.profile)?s.profile:"gaming",budget:(typeof s.budget==="number"&&s.budget>0)?s.budget:null,bBasis:cleanBasis(s.bBasis),bReserve:cleanReserve(s.bReserve),auto:s.auto!==false,picks,params,view:["dash","ov","cmp","up","su","chk"].includes(s.view)?s.view:"konfig"};
     return true;
   }catch(e){return false;}
 }
@@ -1817,12 +1818,16 @@ function pickCase(pool,parts){
   if(gpu){const room=pool.filter(p=>p.gpu>=gpu.len+20);if(room.length)pool=room;}
   return pool.slice().sort((a,b)=>Math.abs((a.silent||1)-want)-Math.abs((b.silent||1)-want)||a.price-b.price)[0];
 }
-function platformCost(cpu){
-  if(state.picks.board&&state.picks.board.src==="user")return 0;
+/* Günstigstes lieferbares Mainboard für den Sockel in der gewählten Baugröße */
+function cheapestBoard(cpu){
   const size=P().size;let b=DB.board.filter(x=>!x.eol&&x.socket===cpu.socket&&x.form===size);
   if(!b.length)b=DB.board.filter(x=>!x.eol&&x.socket===cpu.socket&&FORM_FIT[size].includes(x.form));
+  return b.length?Math.min(...b.map(x=>x.price)):Infinity;
+}
+function platformCost(cpu){
+  if(state.picks.board&&state.picks.board.src==="user")return 0;
   /* LGA1700 ist eine Plattform ohne Aufrüstpfad: kleiner Malus, damit AM5/LGA1851 bei Gleichstand gewinnen */
-  return b.length?Math.min(...b.map(x=>x.price))+(cpu.socket==="LGA1700"?40:0):Infinity;
+  return cheapestBoard(cpu)+(cpu.socket==="LGA1700"?40:0);
 }
 function pickCpu(pool,alloc,parts){
   const gp=parts.gpu&&!parts.gpu.none?parts.gpu:null;
@@ -1893,17 +1898,27 @@ function budgetPrice(x){if(!x)return 0;if(!budgetPlanning&&state.bBasis==="alt"&
 function budgetBasisTxt(){return (state.bBasis==="alt"?" · bei Alternate":"")+(state.bReserve?` · ${state.bReserve} % Reserve`:"");}
 function budgetSum(parts){let t=0;for(const c in parts)t+=budgetPrice(parts[c]);return t;}
 /* Plant mit Budget-Basis und Reserve: Preise werden für die Dauer der Planung auf die Basis umgestellt */
-function withBudgetBasis(fn){
+let budgetMiss=false;
+function withBudgetBasis(fn,noMark){
   if(budgetPlanning||!state.budget)return fn();
-  const saved=state.budget,swap=[],seen=new Set();
-  state.budget=budgetCap();
+  const saved=state.budget,swap=[],seen=new Set();let marked=false,res;
+  /* Behaltene Teile stehen fest: für sie gilt der echte Preis, ohne Planungsaufschlag */
+  const kept=new Set(Object.keys(state.picks).filter(c=>!state.auto||state.picks[c].src==="user").map(c=>get(c,state.picks[c].id)));
+  state.budget=budgetCap();budgetMiss=false;
   if(state.bBasis==="alt"&&typeof ALT!=="undefined")for(const c in DB)for(const x of DB[c]){if(seen.has(x))continue;seen.add(x);const a=ALT[x.id];
     if(a&&!x.none){swap.push([x,x.price]);x.price=a[0];}
     /* Bei Alternate nicht erhältliche Teile: 15 % Planungsaufschlag, damit Alternate-Teile Vorrang haben,
        sie aber wählbar bleiben, wenn es in der Baugröße nichts anderes gibt */
-    else if(!a&&!x.none&&x.price>0&&x.kind!=="boxed"&&!XCAT.has(c)){swap.push([x,x.price]);x.price=Math.round(x.price*1.15);}}
+    else if(!noMark&&!a&&!x.none&&x.price>0&&x.kind!=="boxed"&&!XCAT.has(c)&&!kept.has(x)){swap.push([x,x.price]);x.price=Math.round(x.price*1.15);marked=true;}}
   budgetPlanning=true;
-  try{return fn();}finally{budgetPlanning=false;state.budget=saved;for(const [x,v] of swap)x.price=v;}
+  try{res=fn();}finally{budgetPlanning=false;state.budget=saved;for(const [x,v] of swap)x.price=v;}
+  /* Passt es nur wegen des Aufschlags nicht ins Budget: mit echten Preisen neu planen */
+  if(!(budgetMiss&&marked))return res;
+  const res2=withBudgetBasis(fn,true),c1=budgetSum(resolve(res)),c2=budgetSum(resolve(res2));
+  if(!budgetMiss||c1>=c2)return res2;
+  /* Erste Planung ist real günstiger: diese nehmen und die Hinweise auf ihren echten Preis anpassen */
+  budgetNotes=c1<=budgetCap()?budgetNotes.filter(n=>!/kostet die günstigste/.test(n)):budgetNotes.map(n=>n.replace(eur(c2),eur(c1)));
+  return res;
 }
 
 /* ---------- Budget-Modus: das Budget ist bindend ----------
@@ -2101,7 +2116,7 @@ function budgetFill(base){
       res=budgetSearch(base,T,st,B,false);
       if(res){used=st;break;}
     }
-    if(!res){pa.storage=base.ssd?saved.storage:minSsd;pa.ram=base.ram?saved.ram:minRam;res=budgetSearch(base,T,{igpu:state.profile!=="office"},B,true);used=null;}
+    if(!res){pa.storage=base.ssd?saved.storage:minSsd;pa.ram=base.ram?saved.ram:minRam;res=budgetSearch(base,T,{igpu:state.profile!=="office"},B,true);used=null;budgetMiss=true;}
   }finally{pa.ram=saved.ram;pa.storage=saved.storage;}
   if(!res){
     /* Keine passende Zusammenstellung: Ursache bei den behaltenen Teilen nennen */
@@ -2839,11 +2854,11 @@ function renderUp(){
     let psuN=null;if(psuW<Math.max(need,g.rec||0)){psuN=psuFor(Math.max(need,g.rec||0));if(psuN){cost+=psuN.price;notes.push(`neues Netzteil ${psuN.name} (${eur(psuN.price)})`);}}
     if(g.conn==="12V-2x6"&&!psuN)notes.push("12V-2x6-Adapter der Karte nutzen");
     if(nf<g.g*RES[ri].f*0.85)notes.push("Prozessor bremst die neue Karte");
-    opts.push({kind:"GPU",what:g.name.replace(/^(NVIDIA|AMD|Intel) (GeForce |Radeon )?/,""),ref:g,cost,nf,notes,mc:oc.m});});
+    opts.push({kind:"GPU",what:g.name.replace(/^(NVIDIA|AMD|Intel) (GeForce |Radeon )?/,""),ref:g,cost,nf,notes,mc:oc.m,psu:psuN});});
   // B) Prozessor/Plattform
   DB.cpu.filter(c=>!c.eol&&c.g>oc.g*1.08).forEach(c=>{
     let cost=c.price;const notes=[];const same=c.socket===oc.socket;
-    if(!same){const pc=platformCost(c);if(!isFinite(pc))return;cost+=pc;notes.push(`neues ${c.socket}-Mainboard (ab ${eur(pc)})`);}
+    if(!same){const pc=cheapestBoard(c);if(!isFinite(pc))return;cost+=pc;notes.push(`neues ${c.socket}-Mainboard (ab ${eur(pc)})`);}
     if(!same&&(ocRam!=="DDR5"&&!(ocRam.includes("DDR5")&&ramT==="DDR5")||ramT!=="DDR5")){const r=cheapestRam();if(r){cost+=r.price;notes.push(`DDR5-RAM ${r.name} (${eur(r.price)})`);}}
     if(same)notes.push("passt in dein Mainboard (vorher BIOS aktualisieren)");
     if(!c.box)notes.push("Kühler nötig, falls der alte nicht passt");
@@ -2853,7 +2868,10 @@ function renderUp(){
   const vf=o=>(o.nf-now)/Math.max(50,o.cost);
   const bg=opts.filter(o=>o.kind==="GPU"&&o.cost<=bud).sort((a,b)=>vf(b)-vf(a))[0],bc=opts.filter(o=>o.kind==="CPU"&&o.cost<=bud).sort((a,b)=>vf(b)-vf(a))[0];
   if(bg&&bc){const g=bg.ref,c=bc.ref;
-    if(g&&c){const nf=fps(g.g,c.g);opts.push({kind:"Beides",what:bc.what+" + "+bg.what,cost:bg.cost+bc.cost,nf,notes:["Plattform und Grafikkarte zusammen",...bc.notes.filter(n=>!/Kühler/.test(n))],mc:c.m});}}
+    if(g&&c){const nf=fps(g.g,c.g);
+      /* Netzteil für beide neuen Teile zusammen bestimmen, nicht für den alten Prozessor */
+      const need=Math.max(needW(c.power,g.power),g.rec||0),psuB=psuW<need?psuFor(need):null;
+      opts.push({kind:"Beides",what:bc.what+" + "+bg.what,cost:bg.cost-(bg.psu?bg.psu.price:0)+bc.cost+(psuB?psuB.price:0),nf,notes:["Plattform und Grafikkarte zusammen",...bc.notes.filter(n=>!/Kühler/.test(n)),...(psuB?[`neues Netzteil ${psuB.name} (${eur(psuB.price)})`]:[])],mc:c.m});}}
   const list=opts.filter(o=>o.cost<=bud&&o.nf>now).sort((a,b)=>vf(b)-vf(a)).slice(0,10);
   $("#upSub").textContent=`jetzt ca. ${now} FPS in ${RES[ri].label} (AAA)`;
   const lim=gpuLim?`Deine <b>Grafikkarte</b> begrenzt (${og.name}). Ein Grafikkarten-Upgrade bringt am meisten.`:`Dein <b>Prozessor</b> begrenzt (${oc.name}). Eine stärkere Grafikkarte allein bringt wenig.`;
@@ -2889,10 +2907,15 @@ function importFromHash(){
   const usable=o&&o.picks&&typeof o.picks==="object"&&Object.keys(o.picks).some(c=>o.picks[c]&&get(c,o.picks[c].id));
   if(!usable){try{history.replaceState(null,"",location.href.split("#")[0]);}catch(e){}setTimeout(()=>flash("#heroToast","Der geteilte Link enthält keine gültige Konfiguration."),300);return;}
   /* Sekunden im Namen: zwei Links in derselben Minute dürfen die erste Sicherung nicht überschreiben */
-  try{doSave("Gesichert vor geteiltem Link "+new Date().toLocaleString("de-DE",{dateStyle:"short",timeStyle:"medium"}));}catch(e){}
+  const oldCode=encodeCfg(snapshot());let saved=false;
+  try{saved=doSave("Gesichert vor geteiltem Link "+new Date().toLocaleString("de-DE",{dateStyle:"short",timeStyle:"medium"}));}catch(e){}
   try{history.replaceState(null,"",location.href.split("#")[0]);}catch(e){}
   if(!applySnapshot(o))return;
-  setTimeout(()=>flash("#heroToast","Konfiguration aus dem Link geladen. Deine vorige ist unter „Speichern / Laden“ gesichert."),300);
+  setTimeout(()=>{
+    if(saved){flash("#heroToast","Konfiguration aus dem Link geladen. Deine vorige ist unter „Speichern / Laden“ gesichert.");return;}
+    const t=$("#heroFallback");t.hidden=false;t.value=oldCode;
+    flash("#heroToast","Konfiguration aus dem Link geladen. Deine vorige ließ sich nicht im Browser sichern: Kopiere ihren Code aus dem Feld, um sie unter „Speichern / Laden“ wiederherzustellen.");
+  },300);
 }
 
 /* ---------- PDF-Export (jsPDF, dunkles Design) ---------- */
@@ -2908,7 +2931,7 @@ function storePdfSel(){const o={};document.querySelectorAll("[data-pdfsec]").for
 let pdfLast=null;
 function openPdf(){pdfLast=document.activeElement;renderPdfOpts();$("#pdfToast").textContent="";$("#pdfDlg").hidden=false;setTimeout(()=>$("#pdfGo").focus(),0);}
 function closePdf(){$("#pdfDlg").hidden=true;if(pdfLast&&pdfLast.focus)pdfLast.focus();}
-function loadScript(src){return new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`)){ok();return;}const sc=document.createElement("script");sc.src=src;sc.onload=()=>ok();sc.onerror=()=>no(new Error("load"));document.head.appendChild(sc);});}
+function loadScript(src){return new Promise((ok,no)=>{if(document.querySelector(`script[src="${src}"]`)){ok();return;}const sc=document.createElement("script");sc.src=src;sc.onload=()=>ok();sc.onerror=()=>{sc.remove();no(new Error("load"));};document.head.appendChild(sc);});}
 async function ensureJsPdf(){
   if(!(window.jspdf&&window.jspdf.jsPDF))await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
   if(!(window.jspdf.jsPDF.API.autoTable))await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js");
@@ -2917,7 +2940,7 @@ async function ensureJsPdf(){
 /* Standardschrift kennt nur Latin-1/WinAnsi: Sonderzeichen ersetzen */
 function pdfTxt(t){
   return String(t==null?"":t).replace(/<[^>]+>/g,"").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;/g,"'")
-   .replace(/Δ/g,"Diff. ").replace(/≤/g,"<=").replace(/≥/g,">=").replace(/↗/g,"").replace(/→/g,"->").replace(/←/g,"<-").replace(/≈/g,"~").replace(/⇆/g,"").replace(/▲/g,"+").replace(/▾|▸/g,"")
+   .replace(/−/g,"-").replace(/Δ/g,"Diff. ").replace(/≤/g,"<=").replace(/≥/g,">=").replace(/↗/g,"").replace(/→/g,"->").replace(/←/g,"<-").replace(/≈/g,"~").replace(/⇆/g,"").replace(/▲/g,"+").replace(/▾|▸/g,"")
    .replace(/[  ]/g," ").replace(/[^\x00-\xFF–—‘’‚“”„•…€™]/g,"").replace(/\s+/g," ").trim();
 }
 async function svgToPng(svgHtml,w){
@@ -3274,7 +3297,7 @@ function renderCompare(parts){
   const winIds=new Map(ranked.slice(0,3).map((r,i)=>[r.p.id,i]));
   // „Für dich“-Score: Leistung, Preis-Leistung und Laufruhe nach Profil und Leise-Regler; Konflikte 0, Warnungen −20 %
   {const pmax=Math.max(1,...rows.filter(r=>!r.err).map(r=>perfOf(cat,r.p)||0)),qw=0.05+0.25*P().quiet/100,wP=0.45,wV=0.35,sw=wP+wV+qw;
-   let tot=0;for(const c2 in parts)tot+=parts[c2].price;const curPr=cmpCtx.cur?cmpCtx.cur.price:0;
+   const tot=budgetSum(parts),curPr=budgetPrice(cmpCtx.cur);
    cmpFit=new Map(rows.map(r=>{const x=r.p;if(r.err)return [x.id,{s:0,why:"passt nicht: "+r.err.msg}];
      const pn=(perfOf(cat,x)||0)/pmax,vn=vmax?cmpValue(cat,x)/vmax:0.5,qn=quietN(x);
      let sc=(wP*pn+wV*vn+qw*qn)/sw*100;const why=[];
@@ -3282,7 +3305,7 @@ function renderCompare(parts){
      if(vn>0.85)why.push("sehr gutes Preis-Leistungs-Verhältnis");else if(vn<0.4)why.push("teuer für die Leistung");
      if(qn>=0.8)why.push("leise");else if(qn<0.4&&P().quiet>=60)why.push("eher laut");
      const warn=issuesFor(cat,x,ctx,state.profile).some(i=>i.level==="warn");if(warn){sc*=0.8;why.push("mit Warnung");}
-     if(state.budget&&tot-curPr+x.price>budgetCap()){sc*=0.85;why.push("sprengt das Budget");}
+     if(state.budget&&tot-curPr+budgetPrice(x)>budgetCap()){sc*=0.85;why.push("sprengt das Budget");}
      return [x.id,{s:Math.round(sc),why:why.join(", ")||"ausgewogen"}];}));}
   const cols=cmpCols(cat);
   const col=cols.find(c=>c[0]===cmpSort.k)||cols.find(c=>c[0]==="price");
@@ -3450,7 +3473,7 @@ function buildSteps(parts){
   st("psu","Netzteil einbauen und verkabeln",15,[psu?`${psu.name} (${psu.watt} W).`:"","Lüfter nach unten, wenn das Gehäuse unten Lufteinlass und Staubfilter hat.","24-Pin ans Mainboard, 8-Pin-CPU-Kabel (EPS) oben links"+(cpu&&cpu.power>=200?", bei dieser CPU beide EPS-Stecker belegen.":"."),psu&&psu.form==="SFX"&&cs&&cs.form==="ATX"?"SFX-Kabel sind kurz: das EPS-Kabel vor dem Board-Einbau verlegen.":""]);
   st("gpu","Grafikkarte einsetzen",10,[gpu&&!gpu.none?`${gpu.name}${gpu.len?", "+gpu.len+" mm lang":""}.`:"Keine Grafikkarte: Monitor an den Mainboard-Ausgang anschließen.",gpu&&!gpu.none?"In den obersten PCIe-x16-Slot, passende Slotblenden entfernen, einrasten lassen und verschrauben.":"",gpu&&gpu.conn==="12V-2x6"?"12V-2x6-Stecker bis zum Anschlag einstecken (kein Spalt), Kabel die ersten 3–4 cm nicht seitlich knicken.":gpu&&!gpu.none?"8-Pin-Stromkabel: bei zwei Anschlüssen zwei getrennte Kabel vom Netzteil nutzen, keinen Y-Strang.":"",gpu&&gpu.len>=320?"Lange, schwere Karte: Stütze verwenden (liegt oft bei), damit der Slot nicht durchhängt.":"",cs&&cs.gpuCage&&gpu&&gpu.len>cs.gpuCage?"Vorher den HDD-Käfig ausbauen, sonst passt die Karte nicht.":""]);
   st("fans","Lüfter und Front-Anschlüsse",15,["Front-Panel-Stecker (Power, Reset, LED) laut Handbuch an F_PANEL, USB 3 und USB-C vorne, Audio (HD_AUDIO).",aio?"Pumpe an AIO_PUMP bzw. PUMP_FAN, Radiator-Lüfter an CPU_FAN.":"Kühler-Lüfter an CPU_FAN.",fans?`Zusatzlüfter (${fans.name}): vorne ansaugend, hinten und oben ausblasend; ${fans.count>=3?"per Durchschleif-Stecker (PST) verbinden.":"an SYS_FAN."}`:"Gehäuselüfter an SYS_FAN bzw. CHA_FAN.","Kabel hinter dem Mainboard-Tray verlegen und bündeln."]);
-  st("board","Erster Start und BIOS",15,["Monitor an die Grafikkarte (nicht ans Mainboard) anschließen.",amd?"Der erste Start mit neuem RAM dauert bei AM5 1–3 Minuten (Speichertraining). Nicht abbrechen.":"",board&&/^(A620|B650)$/.test(board.chipset)&&cpu&&/9\d{3}/.test(cpu.name)?"Ryzen 9000 auf älterem Board: Startet nichts, zuerst per Flash-BIOS-Taste aktualisieren.":"Im BIOS auf die neueste Version aktualisieren (per USB-Stick, „EZ Flash“/„M-Flash“/„Q-Flash“).",ram?`${amd?"EXPO":"XMP"} aktivieren, sonst läuft der RAM nur mit DDR5-4800.`:"","Lüfterkurven einstellen (leise bis 60 °C)."]);
+  st("board","Erster Start und BIOS",15,[gpu&&gpu.none?"Monitor an den Mainboard-Ausgang anschließen (das Bild kommt aus dem Prozessor).":"Monitor an die Grafikkarte (nicht ans Mainboard) anschließen.",amd?"Der erste Start mit neuem RAM dauert bei AM5 1–3 Minuten (Speichertraining). Nicht abbrechen.":"",board&&/^(A620|B650)$/.test(board.chipset)&&cpu&&/9\d{3}/.test(cpu.name)?"Ryzen 9000 auf älterem Board: Startet nichts, zuerst per Flash-BIOS-Taste aktualisieren.":"Im BIOS auf die neueste Version aktualisieren (per USB-Stick, „EZ Flash“/„M-Flash“/„Q-Flash“).",ram?`${amd?"EXPO":"XMP"} aktivieren, sonst läuft der RAM nur mit DDR5-4800.`:"","Lüfterkurven einstellen (leise bis 60 °C)."]);
   st("os","Betriebssystem installieren",40,[os?`${os.name}.`:"Betriebssystem fehlt noch: Windows 11 als System-Builder-Lizenz oder Linux unter „Zubehör und Software“.","USB-Stick mit mindestens 8 GB: Media Creation Tool (Windows) bzw. Ventoy oder Rufus (Linux).","Danach Chipsatz-Treiber vom Board-Hersteller und den Grafiktreiber (NVIDIA App bzw. AMD Software) installieren."]);
   st("case","Testen",30,["Temperaturen prüfen (HWiNFO): CPU unter Last unter 90 °C, Grafikkarte unter 80 °C.","Stabilität: 15 Minuten Cinebench oder OCCT, RAM mit TestMem5 oder dem OCCT-Speichertest.","Läuft alles, Seitenteil schließen und Folien abziehen."]);
   return S;
@@ -3899,6 +3922,12 @@ function savingsList(parts){
     if(cands.length)out.push({c,cur,p:cands[0]});});
   return out;
 }
+/* Gleichwertige Tausche, die auch gemeinsam zusammenpassen (einzeln geprüft reicht nicht: z. B. neues Gehäuse und neuer Kühler) */
+function freeSwaps(parts){
+  const base=sevCount(parts),out=[];let t=parts;
+  for(const x of savingsList(parts)){const t2=Object.assign({},t,{[x.c.k]:x.p}),s=sevCount(t2);if(s.e>base.e||s.w>base.w)continue;t=t2;out.push(x);}
+  return out;
+}
 function saveNote(cat,cur,p,parts){
   const n=[];
   if(cat==="board"){if(p.m2<cur.m2)n.push(`${p.m2} statt ${cur.m2} M.2-Plätze`);if(p.chipset!==cur.chipset)n.push(`${p.chipset} statt ${cur.chipset}`);}
@@ -3945,6 +3974,8 @@ function cheapestFix(cat,parts,pred){
     .sort((a,b)=>a.x.price-b.x.price);
   return c.length?c[0].x:null;
 }
+/* Rechnet ohne Budget-Grenze: trennt „passt nicht“ von „zu teuer für das Budget“ */
+function ignoringBudget(fn){const b=state.budget;state.budget=null;try{return fn();}finally{state.budget=b;}}
 function bottlenecks(parts){
   const p=P(),rows=[],{cpu,gpu,ram,psu,cooler,ssd}=parts,cs=parts["case"],hasG=gpu&&!gpu.none;
   const row=(o)=>rows.push(o);
@@ -3967,7 +3998,7 @@ function bottlenecks(parts){
     note:`Wunsch: ${fmtCap(p.storage)} · ${ssd.gen===5?"PCIe 5.0":"PCIe 4.0"}, ${ssd.read.toLocaleString("de-DE")} MB/s`,cat:ssd.cap<p.storage?"ssd":null,pred:t=>t.ssd.cap>=p.storage});}
   if(cs&&hasG){const room=cs.gpu-gpu.len;row({k:"room",lbl:"Platz für die Grafikkarte",val:"+"+room+" mm",frac:Math.min(1,room/60),lv:room>=20?"ok":room>=0?"warn":"bad",
     note:`${gpu.len} mm Karte in ${cs.name} (bis ${cs.gpu} mm)`,cat:room<20?"case":null,pred:t=>t["case"].gpu>=gpu.len+20});}
-  rows.forEach(r=>{if(r.cat&&r.lv!=="ok"&&parts[r.cat]){r.fix=cheapestFix(r.cat,parts,r.pred);}});
+  rows.forEach(r=>{if(r.cat&&r.lv!=="ok"&&parts[r.cat]){r.fix=cheapestFix(r.cat,parts,r.pred);if(!r.fix&&state.budget)r.overBudget=!!ignoringBudget(()=>cheapestFix(r.cat,parts,r.pred));}});
   return rows;
 }
 /* Spar-Optionen: günstigere, kompatible Alternativen je Kategorie mit Verlust-Bewertung */
@@ -3985,12 +4016,18 @@ function saveOptions(parts){
   return out;
 }
 function planSavings(parts,target){
-  const opts=saveOptions(parts).sort((a,b)=>(a.loss/a.save)-(b.loss/b.save)||b.save-a.save);
-  const base=sevCount(parts);let t=Object.assign({},parts),sum=0;const used=new Set(),plan=[];
-  for(const o of opts){if(sum>=target)break;if(used.has(o.cat))continue;
-    const t2=Object.assign({},t,{[o.cat]:o.x}),s=sevCount(t2);if(s.e>base.e||s.w>base.w)continue;
-    t=t2;sum+=o.save;used.add(o.cat);plan.push(o);}
-  return {plan,sum,parts:t};
+  const opts=saveOptions(parts),base=sevCount(parts),by={},dead=new Set();let t=Object.assign({},parts),sum=0;
+  /* Je Schritt der Tausch mit dem geringsten zusätzlichen Verlust je zusätzlich gespartem Euro; ein Teil kann dabei durch ein noch günstigeres ersetzt werden, bis das Ziel erreicht ist */
+  while(sum<target){
+    let best=null;
+    for(const o of opts){if(dead.has(o))continue;const c=by[o.cat],ds=o.save-(c?c.save:0);if(ds<=0)continue;
+      const r=(o.loss-(c?c.loss:0))/ds;if(!best||r<best.r||(r===best.r&&ds>best.ds))best={o,r,ds};}
+    if(!best)break;
+    const o=best.o,t2=Object.assign({},t,{[o.cat]:o.x}),s=sevCount(t2);
+    if(s.e>base.e||s.w>base.w){dead.add(o);continue;}
+    t=t2;sum+=best.ds;by[o.cat]=o;
+  }
+  return {plan:Object.values(by),sum,parts:t};
 }
 /* Upgrade-Roadmap: schrittweise das Upgrade mit dem größten Leistungsgewinn je Euro, Netzteil/Kühler werden mitgedacht */
 function roadmap(parts,n){
@@ -4027,15 +4064,15 @@ function renderSU(parts,issues){
   const eng=`<section class="card su-eng"><h2><span><span class="idx">01</span>Engpass-Analyse</span><span class="eyebrow">${bn.length?bn.length+" Engpass"+(bn.length>1?"e":""):"kein Engpass"}</span></h2>
    <div class="eng">${B.map(r=>`<div class="eng-r ${r.lv}">${lampHtml(r.lv)}<span class="eng-l"><b>${esc(r.lbl)}</b><small>${esc(r.note)}</small></span>
      <span class="eng-m"><span class="meter2 ${r.lv}"><span style="width:${Math.round(r.frac*100)}%"></span></span><span class="num">${esc(r.val)}</span></span>
-     <span class="eng-a">${r.fix?`<button type="button" class="btn sm" data-act="suTry" data-cat="${r.fix?r.cat:""}" data-id="${esc(r.fix.id)}" data-tip="${esc(r.fix.name)}">Lösung testen</button><button type="button" class="btn sm primary" data-act="take" data-cat="${r.cat}" data-id="${esc(r.fix.id)}">${esc(shortName(r.fix.name))} · ${deltaPrice(r.fix.price-parts[r.cat].price)}</button>`:r.lv!=="ok"&&r.cat?`<small class="subline">keine passende Lösung ohne neue Konflikte</small>`:""}</span></div>`).join("")}</div></section>`;
+     <span class="eng-a">${r.fix?`<button type="button" class="btn sm" data-act="suTry" data-cat="${r.fix?r.cat:""}" data-id="${esc(r.fix.id)}" data-tip="${esc(r.fix.name)}">Lösung testen</button><button type="button" class="btn sm primary" data-act="take" data-cat="${r.cat}" data-id="${esc(r.fix.id)}">${esc(shortName(r.fix.name))} · ${deltaPrice(r.fix.price-parts[r.cat].price)}</button>`:r.lv!=="ok"&&r.cat?`<small class="subline">${r.overBudget?"Lösung sprengt dein Budget":"keine passende Lösung ohne neue Konflikte"}</small>`:""}</span></div>`).join("")}</div></section>`;
   /* Spar-Planer */
-  const allOpts=saveOptions(parts);const maxSave=(()=>{const by={};allOpts.forEach(o=>{by[o.cat]=Math.max(by[o.cat]||0,o.save);});return Object.values(by).reduce((a,b)=>a+b,0);})();
+  const maxSave=planSavings(parts,Infinity).sum;
   if(suTarget==null||suTarget>maxSave)suTarget=Math.min(maxSave,Math.round(m0.price*0.1/10)*10);
   const SP=planSavings(parts,suTarget);savePlan=SP.plan;const m1=metrics(SP.parts);
-  const free=savingsList(parts),freeSum=free.reduce((a,x)=>a+x.cur.price-x.p.price,0);
+  const free=freeSwaps(parts),freeSum=free.reduce((a,x)=>a+x.cur.price-x.p.price,0);
   const sp=`<section class="card su-save"><h2><span><span class="idx">02</span>Spar-Planer</span><span class="eyebrow">bis ${eur(maxSave)} möglich</span></h2>
    ${freeSum?`<div class="free-save">${lampHtml("ok")}<span><b>${eur(freeSum)} ohne Verlust</b> sparen: ${free.map(x=>esc(shortName(x.p.name))).join(", ")}</span><button type="button" class="btn sm" data-act="suFree">Übernehmen</button></div>`:""}
-   <label class="su-slider"><span>Ziel-Ersparnis</span><input type="range" id="suSave" min="0" max="${Math.max(10,Math.round(maxSave/10)*10)}" step="10" value="${suTarget}"><b class="num" id="suSaveOut">${eur(suTarget)}</b></label>
+   <label class="su-slider"><span>Ziel-Ersparnis</span><input type="range" id="suSave" min="0" max="${Math.max(10,Math.floor(maxSave/10)*10)}" step="10" value="${suTarget}"><b class="num" id="suSaveOut">${eur(suTarget)}</b></label>
    <div class="su-kpis">
      <div><span>Ersparnis</span><b class="num">${eur(SP.sum)}</b><small>${m0.price?Math.round(SP.sum/m0.price*100):0} % vom Preis</small></div>
      <div><span>Neuer Preis</span><b class="num">${eur(m1.price)}</b><small>vorher ${eur(m0.price)}</small></div>
@@ -4044,13 +4081,13 @@ function renderSU(parts,issues){
    </div>
    ${SP.plan.length?`<div class="tbl-wrap"><table class="su-tbl"><thead><tr><th>Teil</th><th>Tausch</th><th class="r">Ersparnis</th><th>Folge</th><th></th></tr></thead><tbody>${SP.plan.map(o=>`<tr><td>${esc(CAT_LABEL[o.cat])}</td><td>${esc(shortName(o.cur.name))} → <b>${esc(shortName(o.x.name))}</b></td><td class="r num dp">−${eur(o.save)}</td><td><small>${esc(lossText(o,parts))}</small></td><td><button type="button" class="btn sm" data-act="suTry" data-cat="${o.cat}" data-id="${esc(o.x.id)}">Testen</button></td></tr>`).join("")}</tbody></table></div>
    <div class="row-btns"><button type="button" class="btn primary" data-act="suSaveAll">Alle ${SP.plan.length} Tausche übernehmen (−${eur(SP.sum)})</button></div>`:`<p class="subline">Zieh den Regler, um eine Ersparnis festzulegen.</p>`}
-   <p class="subline">Getauscht wird je Teil höchstens einmal, ohne neue Konflikte oder Warnungen, in der Reihenfolge des geringsten Leistungsverlusts pro Euro. Übernommene Teile werden behalten.</p></section>`;
+   <p class="subline">Getauscht wird je Teil höchstens einmal, ohne neue Konflikte oder Warnungen, in der Reihenfolge des geringsten Leistungsverlusts pro Euro. Beim Übernehmen werden alle Teile behalten, damit Preis und Leistung wie angezeigt bleiben.</p></section>`;
   /* Roadmap */
-  const R=roadmap(parts,5);roadPlan=R;
-  const rm=`<section class="card su-road"><h2><span><span class="idx">03</span>Upgrade-Roadmap</span><span class="eyebrow">${R.length?R.length+" Schritte":"am Limit"}</span></h2>
+  const R=roadmap(parts,5);roadPlan=R;const roadOver=!R.length&&state.budget&&ignoringBudget(()=>roadmap(parts,1)).length>0;
+  const rm=`<section class="card su-road"><h2><span><span class="idx">03</span>Upgrade-Roadmap</span><span class="eyebrow">${R.length?R.length+" Schritte":roadOver?"Budget ausgeschöpft":"am Limit"}</span></h2>
    ${R.length?roadChart(m0,R)+`<ol class="road">${R.map((s,i)=>`<li><span class="road-n num">${i+1}</span><span class="road-t"><b>${esc(CAT_LABEL[s.cat])}: ${esc(shortName(s.o.name))}</b>${s.extra.length?`<small>+ ${s.extra.map(e=>esc(CAT_LABEL[e[0]])+" "+esc(shortName(e[1].name))).join(", ")} (nötig)</small>`:""}<small>Leistung ${s.idx} (jetzt 100) · ${state.profile!=="office"?`${s.fps} FPS · `:""}Multi-Core ${s.mc} · ${eur(Math.round(s.cost/Math.max(0.5,s.idx-(i?R[i-1].idx:100))))} je Prozentpunkt</small></span>
-     <span class="road-c num">+${eur(s.cost)}<small>gesamt ${eur(s.price)}</small></span><button type="button" class="btn sm" data-act="roadTake" data-n="${i+1}">Bis hier übernehmen</button></li>`).join("")}</ol>`:`<p class="subline">Kein sinnvolles Upgrade mehr: Prozessor und Grafikkarte sind bereits am oberen Ende oder weitere Schritte würden Konflikte erzeugen.</p>`}
-   <p class="subline">Jeder Schritt nimmt das Upgrade mit dem größten Leistungsgewinn pro Euro (${state.profile==="office"?"Prozessorleistung":mixW()>=0.5?"Kreativleistung, dann Bildrate":"Bildrate in "+RES[p.res].label}); Netzteil und Kühler werden mitgerechnet, wenn sie sonst nicht reichen.</p></section>`;
+     <span class="road-c num">+${eur(s.cost)}<small>gesamt ${eur(s.price)}</small></span><button type="button" class="btn sm" data-act="roadTake" data-n="${i+1}">Bis hier übernehmen</button></li>`).join("")}</ol>`:roadOver?`<p class="subline">Im Budget von ${eur(budgetCap())} ist kein weiteres Upgrade möglich. Erhöhe oder leere das Budget im Konfigurator, um die nächsten Schritte zu sehen.</p>`:`<p class="subline">Kein sinnvolles Upgrade mehr: Prozessor und Grafikkarte sind bereits am oberen Ende oder weitere Schritte würden Konflikte erzeugen.</p>`}
+   <p class="subline">Jeder Schritt nimmt das Upgrade mit dem größten Leistungsgewinn pro Euro (${state.profile==="office"?"Prozessorleistung":mixW()>=0.5?"Kreativleistung, dann Bildrate":"Bildrate in "+RES[p.res].label}); Netzteil und Kühler werden mitgerechnet, wenn sie sonst nicht reichen. Beim Übernehmen werden alle Teile behalten.</p></section>`;
   /* Was-wäre-wenn */
   const wc=suWhat.cat,curP=parts[wc];
   const list=DB[wc].filter(x=>!x.eol&&!x.generic&&(!curP||!((wc==="case"||wc==="board")&&x.form!==curP.form))).slice().sort((a,b)=>a.price-b.price);
@@ -4075,7 +4112,10 @@ function renderSU(parts,issues){
    </tbody></table></div>
    ${newIss.length?`<ul class="wi-iss">${newIss.map(i=>`<li class="${i.level}">${lampHtml(i.level==="error"?"bad":"warn")}${esc(i.msg)}</li>`).join("")}</ul>`:""}
    <div class="row-btns">${alt&&(!curP||alt.id!==curP.id)?`<button type="button" class="btn primary" data-act="take" data-cat="${wc}" data-id="${esc(alt.id)}">Tausch übernehmen</button>`:""}</div></section>`;
+  /* Neuaufbau ersetzt die Bedienelemente: Tastaturfokus wiederherstellen */
+  const ae=document.activeElement,fid=ae&&el.contains(ae)?ae.id:"";
   el.innerHTML=`<div class="su-grid">${eng}${sp}${ww}${rm}</div>`;
+  if(fid){const n=document.getElementById(fid);if(n)n.focus({preventScroll:true});}
 }
 function shortName(n){return String(n).replace(/\s*\([^)]*\)/g,"").replace(/^(AMD|Intel|NVIDIA) /,"").replace(/^(GeForce|Radeon|Core) /,"");}
 function lossText(o,parts){
@@ -4148,7 +4188,7 @@ function renderChk(parts,issues){
   const uniq=Object.values(DB).filter((v,i,a)=>a.indexOf(v)===i).flat(),chkN=uniq.filter(x=>x.chk).length;
   const items=x=>{let fixBtn="";
     if(x.issue&&x.sev!=="info"){const f=issueFix(x.issue,parts);if(f)fixBtn=`<button type="button" class="btn sm primary" data-act="take" data-cat="${f.cat}" data-id="${esc(f.x.id)}" data-tip="${esc(f.x.name)}">Lösen: ${esc(shortName(f.x.name))} · ${deltaPrice(f.x.price-parts[f.cat].price)}</button><button type="button" class="btn sm" data-act="suTry" data-cat="${f.cat}" data-id="${esc(f.x.id)}">Testen</button>`;}
-    if(x.alt&&x.cats[0]){const c=x.cats[0],f=cheapestFix(c,parts,(t,p)=>p.price>0&&(c!=="gpu"||effG(p)>=effG(parts.gpu)*0.97)&&(c!=="cpu"||cpuBlend(p)>=cpuBlend(parts.cpu)*0.97));if(f)fixBtn=`<button type="button" class="btn sm primary" data-act="take" data-cat="${c}" data-id="${esc(f.id)}">Ersatz: ${esc(shortName(f.name))} · ${deltaPrice(f.price-parts[c].price)}</button>`;}
+    if(x.alt&&x.cats[0]){const c=x.cats[0],f=cheapestFix(c,parts,(t,p)=>p.price>0&&(c!=="gpu"||effG(p)>=effG(parts.gpu)*0.97)&&(c!=="cpu"||cpuBlend(p)>=cpuBlend(parts.cpu)*0.97)&&(!/^(ram|ssd2?)$/.test(c)||p.cap>=parts[c].cap));if(f)fixBtn=`<button type="button" class="btn sm primary" data-act="take" data-cat="${c}" data-id="${esc(f.id)}">Ersatz: ${esc(shortName(f.name))} · ${deltaPrice(f.price-parts[c].price)}</button>`;}
     if(x.model)fixBtn=`<button type="button" class="btn sm primary" data-act="pickModel" data-cat="gpu">Modell wählen</button>`;
     if(x.pick)fixBtn=`<button type="button" class="btn sm primary" data-act="jump" data-cat="${x.cats[0]}" data-pick="1">Auswählen</button>`;
     const jump=x.cats.length&&!x.pick?`<button type="button" class="btn sm ghost" data-act="jump" data-cat="${x.cats[0]}">Zum Teil</button>`:"";
@@ -4324,12 +4364,12 @@ function applySnapshot(o){
   const picks={};for(const c in o.picks){const v=o.picks[c];if(v&&get(c,v.id)&&(v.src==="user"||v.src==="auto"))picks[c]={id:v.id,src:v.src};}
   if(!Object.keys(picks).length)return false;
   const params=cleanParams(o.params);
-  state.picks=picks;state.params=params;state.profile=WEIGHTS[o.profile]?o.profile:state.profile;
+  state.picks=picks;state.params=params;state.profile=Object.keys(WEIGHTS).includes(o.profile)?o.profile:state.profile;
   state.budget=(typeof o.budget==="number"&&o.budget>0)?o.budget:null;state.auto=o.auto!==false;
   state.bBasis=cleanBasis(o.bBasis);state.bReserve=cleanReserve(o.bReserve);
   recompute();renderSliders&&renderSliders();render();return true;
 }
-function encodeCfg(o){const j=JSON.stringify({v:1,p:Object.fromEntries(Object.entries(o.picks).map(([c,v])=>[c,(v.src==="user"?"u:":"a:")+v.id])),r:o.params,f:o.profile,b:o.budget,a:o.auto});return "PCW1:"+btoa(unescape(encodeURIComponent(j)));}
+function encodeCfg(o){const j=JSON.stringify({v:1,p:Object.fromEntries(Object.entries(o.picks).map(([c,v])=>[c,(v.src==="user"?"u:":"a:")+v.id])),r:o.params,f:o.profile,b:o.budget,a:o.auto,bb:o.bBasis,br:o.bReserve});return "PCW1:"+btoa(unescape(encodeURIComponent(j)));}
 function decodeCfg(code){
   code=String(code||"").trim();
   try{
@@ -4337,7 +4377,7 @@ function decodeCfg(code){
     if(!code.startsWith("PCW1:"))return null;
     const o=JSON.parse(decodeURIComponent(escape(atob(code.slice(5).replace(/\s+/g,"")))));
     const picks={};for(const c in o.p||{}){const [src,id]=String(o.p[c]).split(":");picks[c]={id,src:src==="u"?"user":"auto"};}
-    return {picks,params:o.r,profile:o.f,budget:o.b,auto:o.a};
+    return {picks,params:o.r,profile:o.f,budget:o.b,auto:o.a,bBasis:o.bb,bReserve:o.br};
   }catch(e){return null;}
 }
 let pendingDelete=null,saveLastFocus=null;
@@ -4358,12 +4398,13 @@ function doSave(name){
   const a=loadSaves(),snap=snapshot(),now=new Date().toLocaleString("de-DE",{dateStyle:"short",timeStyle:"short"});
   const ex=a.find(x=>x.name===name);
   if(ex)Object.assign(ex,snap,{saved:now});else a.push(Object.assign({id:"s"+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name,saved:now},snap));
-  if(writeSaves(a)){$("#saveToast").textContent=ex?`„${name}“ aktualisiert.`:`„${name}“ gespeichert.`;}else $("#saveToast").textContent="Speichern nicht möglich: Der Browser blockiert den lokalen Speicher. Nutze den Konfigurations-Code.";
-  renderSaves();
+  const okSave=writeSaves(a);
+  if(okSave){$("#saveToast").textContent=ex?`„${name}“ aktualisiert.`:`„${name}“ gespeichert.`;}else $("#saveToast").textContent="Speichern nicht möglich: Der Browser blockiert den lokalen Speicher. Nutze den Konfigurations-Code.";
+  renderSaves();return okSave;
 }
 function flash(id,msg){const t=$(id);if(t)t.textContent=msg;}
 function copyTextTo(txt,okMsg,toastId,fallbackEl){
-  const fb=()=>{if(fallbackEl){fallbackEl.value=txt;fallbackEl.focus();fallbackEl.select();}flash(toastId,"Text markiert: mit Strg+C bzw. ⌘+C kopieren.");};
+  const fb=()=>{if(fallbackEl){fallbackEl.hidden=false;fallbackEl.value=txt;fallbackEl.focus();fallbackEl.select();}flash(toastId,"Text markiert: mit Strg+C bzw. ⌘+C kopieren.");};
   try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(()=>flash(toastId,okMsg),fb);else fb();}catch(e){fb();}
 }
 /* Druckansicht */
@@ -4447,6 +4488,8 @@ document.addEventListener("click",e=>{
     if(el.dataset.act==="hudGo"){const t=el.dataset.focus==="summary"?$("#summary .issues"):$("#hudWrap");const y=t.getBoundingClientRect().top+window.scrollY-(el.dataset.focus?$("#hudWrap").offsetHeight+12:0);window.scrollTo({top:Math.max(0,el.dataset.focus?y:Math.min(window.scrollY,y)),behavior:"smooth"});}
     return;}
   const act=el.dataset.act,cat=el.dataset.cat;
+  /* Angezeigter Plan soll genau so übernommen werden: ohne Festhalten würde die Automatik die übrigen Teile neu wählen und die Ersparnis wieder ausgeben */
+  const keepCore=()=>CORE.forEach(c=>{if(state.picks[c.k])state.picks[c.k].src="user";});
   if(act==="bgNext"||act==="bgPrev"){bgIdx+=act==="bgNext"?1:-1;const ps=resolve(state.picks);renderBuild(ps,checkAll(ps,state.profile));return;}
   if(act==="copyShop"){copyTextTo(shopText(resolve(state.picks)),"Einkaufsliste kopiert.","#shopToast",$("#shopFallback"));return;}
   if(act==="shareLink"){const inShop=!!el.closest("#shopOut");const tid=inShop?"#shopToast":"#heroToast",fb=inShop?$("#shopFallback"):$("#heroFallback");
@@ -4465,7 +4508,7 @@ document.addEventListener("click",e=>{
   else if(act==="choose"){state.picks[pickerCat]={id:el.dataset.id,src:"user"};closePicker();recompute();}
   else if(act==="keep"){state.picks[cat].src="user";save();render();}
   else if(act==="release"){if(state.picks[cat])state.picks[cat].src="auto";recompute();}
-  else if(act==="keepAll"){CORE.forEach(c=>{if(state.picks[c.k])state.picks[c.k].src="user";});save();render();}
+  else if(act==="keepAll"){keepCore();save();render();}
   else if(act==="releaseAll"){CORE.forEach(c=>{if(state.picks[c.k])state.picks[c.k].src="auto";});recompute();}
   else if(act==="remove"){delete state.picks[cat];recompute();}
   else if(act==="fill"){state.picks=withBudgetBasis(()=>fillMissing(state.picks));save();render();}
@@ -4476,9 +4519,9 @@ document.addEventListener("click",e=>{
   else if(act==="saveVar"){saveVariant(el.dataset.slot);cmpSel="var:"+el.dataset.slot;render();}
   else if(act==="take"){state.picks[cat]={id:el.dataset.id,src:"user"};recompute();}
   else if(act==="suTry"){suWhat={cat,id:el.dataset.id};state.view="su";save();render();const w=document.querySelector(".su-what");if(w){w.scrollIntoView({behavior:"smooth",block:"start"});w.classList.add("flash");setTimeout(()=>w.classList.remove("flash"),1200);}}
-  else if(act==="suSaveAll"){savePlan.forEach(o=>{state.picks[o.cat]={id:o.x.id,src:"user"};});suTarget=null;recompute();}
-  else if(act==="suFree"){savingsList(resolve(state.picks)).forEach(x=>{state.picks[x.c.k]={id:x.p.id,src:"user"};});recompute();}
-  else if(act==="roadTake"){const n=+el.dataset.n;roadPlan.slice(0,n).forEach(s2=>{state.picks[s2.cat]={id:s2.o.id,src:"user"};s2.extra.forEach(e2=>{state.picks[e2[0]]={id:e2[1].id,src:"user"};});});recompute();}
+  else if(act==="suSaveAll"){savePlan.forEach(o=>{state.picks[o.cat]={id:o.x.id,src:"user"};});suTarget=null;keepCore();recompute();}
+  else if(act==="suFree"){freeSwaps(resolve(state.picks)).forEach(x=>{state.picks[x.c.k]={id:x.p.id,src:"user"};});keepCore();recompute();}
+  else if(act==="roadTake"){const n=+el.dataset.n;roadPlan.slice(0,n).forEach(s2=>{state.picks[s2.cat]={id:s2.o.id,src:"user"};s2.extra.forEach(e2=>{state.picks[e2[0]]={id:e2[1].id,src:"user"};});});keepCore();recompute();}
   else if(act==="wiStep"){const sel=$("#wiPart");if(sel){const i=sel.selectedIndex+(+el.dataset.d);if(i>=0&&i<sel.options.length){suWhat.id=sel.options[i].value;render();}}}
   else if(act==="chkF"){chkFilter=el.dataset.f;render();}
   else if(act==="jump"){state.view="konfig";save();render();const b=document.querySelector(`#slots [data-cat="${cat}"]`);const sl=b&&b.closest(".slot");if(sl){sl.scrollIntoView({behavior:"smooth",block:"center"});sl.classList.add("flash","jumped");setTimeout(()=>sl.classList.remove("jumped"),1600);}if(el.dataset.pick)openPicker(cat);}
@@ -4520,7 +4563,12 @@ $("#autofill").addEventListener("change",e=>{state.auto=e.target.checked;recompu
 let bt=null;
 $("#bBasis").addEventListener("change",e=>{state.bBasis=cleanBasis(e.target.value);recompute();});
 $("#bReserve").addEventListener("change",e=>{state.bReserve=cleanReserve(parseInt(e.target.value,10));recompute();});
-document.addEventListener("input",e=>{if(e.target.id==="suSave"){suTarget=+e.target.value;const o=$("#suSaveOut");if(o)o.textContent=eur(suTarget);clearTimeout(window.__suT);window.__suT=setTimeout(render,180);}});
+/* Während des Ziehens nicht neu aufbauen: das würde den Regler ersetzen und das Ziehen abbrechen; „change“ folgt beim Loslassen */
+let suDrag=false,suTimer=null;
+document.addEventListener("pointerdown",e=>{suDrag=e.target.id==="suSave";});
+["pointerup","pointercancel"].forEach(t=>document.addEventListener(t,()=>{suDrag=false;}));
+document.addEventListener("change",e=>{if(e.target.id==="suSave"){clearTimeout(suTimer);suTarget=+e.target.value;render();}});
+document.addEventListener("input",e=>{if(e.target.id==="suSave"){suTarget=+e.target.value;const o=$("#suSaveOut");if(o)o.textContent=eur(suTarget);clearTimeout(suTimer);if(!suDrag)suTimer=setTimeout(render,180);}});
 document.addEventListener("change",e=>{if(e.target.id==="wiCat"){suWhat={cat:e.target.value,id:null};render();}else if(e.target.id==="wiPart"){suWhat.id=e.target.value;render();}});
 $("#budget").addEventListener("input",e=>{
   clearTimeout(bt);

@@ -120,10 +120,14 @@ const ok=(name,cond,info)=>{if(cond){pass++;console.log('  ✓',name);}else{fail
   await p.$eval('#suSave',el=>{el.value=el.max;el.dispatchEvent(new Event('input',{bubbles:true}));});await p.waitForTimeout(500);
   const nPlan=await p.$$eval('.su-save tbody tr',x=>x.length);
   ok('Spar-Planer schlägt Tausche vor',nPlan>=1,nPlan);
+  ok('Spar-Regler bleibt auf dem Höchstwert',await p.$eval('#suSave',el=>+el.value===+el.max&&+el.max>0));
+  const suPrice=()=>p.$eval('.su-tbl.wi tbody tr:nth-child(2) td:nth-child(2)',x=>x.textContent);
+  const planPrice=await p.$eval('.su-save .su-kpis>div:nth-child(2) b',x=>x.textContent);
   const before=await p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('pcwerkbank.v1')).picks).map(v=>v.id).join());
   await p.click('[data-act=suSaveAll]');await p.waitForTimeout(400);
   const after=await p.evaluate(()=>Object.values(JSON.parse(localStorage.getItem('pcwerkbank.v1')).picks).map(v=>v.id).join());
   ok('Spar-Plan wird übernommen',before!==after);
+  ok('Preis nach Übernahme wie angekündigt',planPrice===await suPrice(),[planPrice,await suPrice()]);
   const wi0=await p.$eval('#wiPart',x=>x.value);await p.click('[data-act=wiStep][data-d="1"]');await p.waitForTimeout(300);
   ok('Was-wäre-wenn blättert und vergleicht',(await p.$eval('#wiPart',x=>x.value))!==wi0&&await p.$$eval('.su-tbl.wi tbody tr',x=>x.length)>=6);
   await p.selectOption('#wiCat','psu');await p.waitForTimeout(300);
@@ -140,6 +144,26 @@ const ok=(name,cond,info)=>{if(cond){pass++;console.log('  ✓',name);}else{fail
   await p.click('#hero [data-act="openSave"]');await p.waitForTimeout(200);
   ok('Speichern-Dialog öffnet',await p.isVisible('#saveDlg'));
   await p.keyboard.press('Escape');
+  await p.selectOption('#bBasis','alt');await p.selectOption('#bReserve','5');await p.waitForTimeout(300);
+  await p.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(new Error('gesperrt'))},configurable:true}));
+  await p.click('#hero [data-act="shareLink"]');await p.waitForTimeout(200);
+  ok('Link ohne Zwischenablage sichtbar zum Kopieren',await p.isVisible('#heroFallback'));
+  const link=await p.inputValue('#heroFallback');
+  const p2=await (await b.newContext()).newPage();p2.on('pageerror',e=>errs.push(e.message));await p2.goto(link);await p2.waitForTimeout(500);
+  ok('Link überträgt Budget-Grundlage und Reserve',await p2.inputValue('#bBasis')==='alt'&&await p2.inputValue('#bReserve')==='5');
+
+  const code=o=>'#cfg='+encodeURIComponent('PCW1:'+Buffer.from(JSON.stringify(Object.assign({v:1,r:{},f:'gaming',b:null,a:true},o))).toString('base64'));
+  const p3=await (await b.newContext()).newPage();p3.on('pageerror',e=>errs.push(e.message));
+  await p3.goto(URL+code({p:{constructor:'u:name',cpu:'u:r5-7600'},r:{size:'constructor'}}));await p3.waitForTimeout(500);
+  ok('Fehlerhafter Link macht nichts kaputt',!/NaN/.test(await p3.textContent('#heroPrice'))&&await p3.$$eval('#dSliders .sl',x=>x.length)===8);
+  await p3.evaluate(()=>{const o=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='pcwerkbank.saves')throw new Error('voll');return o.call(this,k,v);};});
+  await p3.evaluate(h=>{location.hash=h;},code({p:{cpu:'u:r7-9800x3d',ram:'u:gs-2x48-6000'}}));await p3.waitForTimeout(700);
+  ok('Fehlgeschlagene Sicherung wird gemeldet, alter Code steht bereit',/nicht im Browser sichern/.test(await p3.textContent('#heroToast'))&&/^PCW1:/.test(await p3.inputValue('#heroFallback')));
+  await p3.click('#tab-chk');await p3.waitForTimeout(300);
+  ok('Ersatz für auslaufenden RAM hat mindestens gleich viel Speicher',await p3.$$eval('.pt [data-act=take][data-cat=ram]',x=>x.length>0&&x.every(b=>/(96|128) GB/.test(b.textContent))),await p3.$$eval('.pt [data-act=take][data-cat=ram]',x=>x.map(b=>b.textContent)));
+  await p3.click('#tab-konfig');await p3.fill('#budget','6000');await p3.waitForTimeout(700);await p3.click('#slots [data-act=releaseAll]');await p3.fill('#budget','1500');await p3.waitForTimeout(700);
+  await p3.click('#tab-su');await p3.waitForTimeout(300);
+  ok('Roadmap nennt das Budget als Grenze',/Budget ausgeschöpft/.test(await p3.textContent('.su-road')));
 
   console.log('Handy (390 px)');
   const m=await b.newPage({viewport:{width:390,height:844}});m.on('pageerror',e=>errs.push(e.message));
