@@ -140,7 +140,7 @@ Stand 25.12.2026, 346 Teile. Jedes Teil zeigt, woher sein Preis kommt:
 - **Fortgeschrieben:** Bestpreis vom 25.11.2026, angepasst an die Preisentwicklung desselben Teils bei Alternate. Untergrenze sind 83 % des Alternate-Preises, bei RAM und SSD 90 % (gemessen an 152 belegten Preisen: im Mittel 96 %, nur jeder zehnte unter 83 %).
 - **Geschätzt:** kein neuer Einzelpreis gefunden; Novemberpreis mit der mittleren Entwicklung der Kategorie fortgeschrieben. Die Automatik schlägt solche Teile nicht vor, solange es ein vergleichbares mit belegtem Preis gibt.
 
-Fertig-PCs, Laptops und Konsolen stammen vom November 2026. Der PCGH-Preisvergleich wird nicht mehr abgefragt, weil seine `robots.txt` automatische Abrufe untersagt.
+Fertig-PCs und Laptops: Tagespreise vom 25.12.2026 von Dubaro und Alternate. Geräte ohne Bestätigung sind als Novemberpreis markiert und zählen nicht in der Rangliste. Konsolen: Hersteller-UVP und Händlerlage, Dezember 2026. Der PCGH-Preisvergleich wird nicht mehr abgefragt, weil seine `robots.txt` automatische Abrufe untersagt.
 
 **Preise neu abfragen:** `python3 pc-konfigurator/preise/abfrage.py` holt für alle Einträge in `preise/quellen.json` (Teil → hardwaredealz-Produkt) das günstigste Angebot, etwa eine Seite pro Sekunde, und gibt Teil, Preis und Shop aus.
 

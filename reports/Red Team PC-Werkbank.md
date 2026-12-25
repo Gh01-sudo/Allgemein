@@ -1408,3 +1408,11 @@ Geprüft wurden die 15 neuen Teile, rund 30 der 62 Preisänderungen (alle 23 Gra
 - Eigener Prüfer ohne App-Regeln (Sockel, RAM, Maße, Radiator, Netzteil, Kühlung, Budgetsumme) im echten App-Code: im Schlussstand rund 4.000 freie und 2.600 Fälle mit behaltenen Teilen, über alle Zwischenstände mehr als 50.000. Kein Konflikt, keine Abweichung von der App-Prüfung, kein behaltenes Teil geändert, kein Budget ohne Hinweis überschritten.
 - Behoben: Planungsaufschlag bei Alternate verschenkte Budget; RAM/SSD wurden gleich auf die kleinste statt auf die nächstkleinere Größe gekürzt; Büro-PC mit teurer CPU statt mehr RAM; Gehäuse mit reinem SFX-Netzteil ohne Blick auf den Netzteilpreis; 1500-W-Netzteil aus Restbudget; mATX-Board im ATX-Gehäuse als letzte Sparstufe fehlte; Ryzen 9 7900X trotz Schätzpreis gewählt.
 - Bekannt: RAM- und SSD-Wunsch gehen vor Bildrate. Mehr Budget kann deshalb weniger FPS bringen, wenn dadurch der RAM-Wunsch wieder erfüllt wird (6 von 1.800 Budgetstufen).
+
+## Runde 14 (25.12.2026): Fertig-PCs, Laptops, Konsolen
+- **Quellen:** Produkt- und Kategorieseiten von Alternate und Dubaro, Medion-Shop, Hersteller-UVP für Konsolen. Der PCGH-Preisvergleich wurde nicht abgefragt.
+- **Fertig-PCs:** 52 Einträge, 32 mit Tagespreis (davon einer ausverkauft, einer nicht lagernd), 20 ohne Bestätigung als Novemberpreis markiert. Entfernt: 5 nicht mehr gelistete Alternate-PCs, 10 Komplettsystem-Einträge und der Dubaro-Sammeleintrag; ersetzt durch 19 konkrete Dubaro-PCs und 6 Alternate-PCs.
+- **Laptops:** 17 Einträge, 13 mit Tagespreis, 4 als Novemberpreis markiert. Gigabyte Aorus Master 16 entfernt (bei Alternate nicht mehr lieferbar).
+- **Konsolen:** PS5 Slim Digital 600 €, Xbox Series X 800 € (UVP). PS5 Pro: UVP 899,99 €, zur UVP ausverkauft, daher Handelspreis ab ca. 1.299 € (Pressebericht, nicht selbst beim Händler geprüft).
+- **Behoben:** Unbestätigte Novemberpreise standen in der Rangliste vorn, weil sie niedriger sind. Sie zählen dort und beim nächstgelegenen Laptop nicht mehr mit; im PDF steht bei Laptops „Preis unbelegt“.
+- **Grenze:** Leistungsindizes und Leistungsaufnahme der Laptops sind Richtwerte nach Chipklasse, keine Messungen.
