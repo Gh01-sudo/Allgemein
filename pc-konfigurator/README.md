@@ -90,7 +90,7 @@ Interaktiver PC-Konfigurator: Du wählst die Teile, die dir wichtig sind, und di
 - **Zweiter Preis je Teil:** Neben dem Bestpreis (Geizhals-Daten) zeigt jedes Teil den Preis bei **alternate.de** mit Lieferstatus (grüner Punkt = sofort lieferbar) und direktem Produktlink, ebenso im Auswahlfenster, als Spalte im Vergleich und in der Einkaufsliste.
 - **„Alles bei Alternate“:** Zusammenfassung und Einkaufsliste rechnen die Summe bei einem Shop aus und zeigen den Aufpreis gegenüber den Bestpreisen. Teile, die es dort nicht gibt, gehen mit dem Bestpreis ein und werden genannt.
 - **Alternate-Fertig-PCs:** 10 Systeme von 1.199 € bis 4.999 € (Alternate-eigene Gaming-PCs, Gigabyte Aorus, MSI, Thermaltake, ASUS ROG) im Fertig-PC-Vergleich, im Diagramm und im Ranking.
-- Die Zuordnung zu den Teilen läuft automatisch über Modellnummer, Kapazität, Kit und Latenz; generalüberholte Ware und abweichende Varianten werden ausgeschlossen. Stand der Alternate-Preise: 25.12.2026 (239 Zuordnungen).
+- Die Zuordnung zu den Teilen läuft automatisch über Modellnummer, Kapazität, Kit und Latenz; generalüberholte Ware und abweichende Varianten werden ausgeschlossen. Stand der Alternate-Preise: 25.12.2026 (236 Zuordnungen).
 
 ## Tests
 `node pc-konfigurator/tests/run.js` prüft mit Playwright (Chromium):
@@ -135,14 +135,13 @@ Interaktiver PC-Konfigurator: Du wählst die Teile, die dir wichtig sind, und di
 - Reihenfolge: Wichtigstes zuerst; jeder Abschnitt lässt sich einklappen, der Zustand wird gemerkt.
 
 ## Preise
-Stand 25.12.2026, 346 Teile. Jedes Teil zeigt, woher sein Preis kommt:
-- **Preis geprüft:** günstigstes deutsches Angebot vom 25.12.2026 (hardwaredealz.com, ohne Versand). Gilt für Prozessoren, Grafikkarten, die meisten Netzteile und Gehäuse sowie einige RAM-Kits und Kühler.
-- **Fortgeschrieben:** Bestpreis vom 25.11.2026, angepasst an die Preisentwicklung desselben Teils bei Alternate.
-- **Geschätzt:** kein neuer Einzelpreis gefunden; Novemberpreis mit der mittleren Entwicklung der Kategorie fortgeschrieben. Die Automatik schlägt solche Teile nicht vor, solange es ein vergleichbares mit belegtem Preis gibt.
+Stand 26.12.2026, 346 Teile. Es zählen nur geprüfte Quellen: automatischer Abruf erlaubt, Seite erreichbar, Modell über Artikel- oder Herstellernummer bestätigt.
+- **Preis geprüft:** echtes Angebot vom 26.12.2026 ohne Versand, aus hardwaredealz.com, Alternate, Office-Partner oder Reichelt. Am Teil steht, woher der Preis kommt.
+- **Nicht bestätigt:** in keiner dieser Quellen lieferbar. Der Preis ist eine Hochrechnung vom November. Die Automatik meidet solche Teile, solange es ein vergleichbares geprüftes gibt.
 
-Fertig-PCs, Laptops und Konsolen stammen vom November 2026. Der PCGH-Preisvergleich wird nicht mehr abgefragt, weil seine `robots.txt` automatische Abrufe untersagt.
+Fertig-PCs und Laptops kommen von Alternate, Dubaro, Memory PC, Megaport, Medion, Office-Partner und Bestware (XMG). Geräte ohne bestätigten Preis sind ausgeblendet und lassen sich einblenden. Konsolen: Sony, Microsoft und Office-Partner. Die Liste aller Quellen samt abgelehnter Shops steht in der App unter „Prüfstand“.
 
-**Preise neu abfragen:** `python3 pc-konfigurator/preise/abfrage.py` holt für alle Einträge in `preise/quellen.json` (Teil → hardwaredealz-Produkt) das günstigste Angebot, etwa eine Seite pro Sekunde, und gibt Teil, Preis und Shop aus.
+**Preise neu abfragen:** `python3 pc-konfigurator/preise/abfrage.py` holt für alle Einträge in `preise/quellen.json` (Teil → hardwaredealz-Produkt) das günstigste Angebot, etwa eine Seite pro Sekunde, und gibt Teil, Preis und Shop aus. `preise/haendler.py "Suchbegriff"` zeigt Angebote von Office-Partner und Reichelt mit Herstellernummer und Lagerstand.
 
 RAM und SSDs sind seit
 Ende 2025 wegen knapper Speicherproduktion deutlich teurer und schwanken stark. Vor dem Kauf aktuelle Preise prüfen.

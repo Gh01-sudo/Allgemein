@@ -1397,3 +1397,31 @@ Geprüft wurden die 15 neuen Teile, rund 30 der 62 Preisänderungen (alle 23 Gra
 - **Befund:** Frühere Abfragen (November) liefen automatisiert über den PCGH-Preisvergleich. Dessen `robots.txt` erlaubt das nicht. Die Quelle wird nicht mehr automatisch abgefragt.
 - **Ersatz:** hardwaredealz.com (Produktseiten erlaubt, Zuordnung meist über die Artikelnummer) und Alternate. Alternate zeigte nach rund 200 Seiten eine Bot-Prüfung; die Abfrage wurde dort beendet, statt sie zu umgehen.
 - **Lücke:** Für Mainboards, SSDs, viele RAM-Kits, Kühler und Zubehör gibt es keinen neuen Bestpreis. Diese Preise sind fortgeschrieben oder geschätzt und so gekennzeichnet.
+
+## Runde 13 (25.12.2026): Preise und Kombinationen doppelt geprüft
+**Preise**
+- Zweiter, unabhängiger Abruf aller 278 Produktseiten: 189 belegte Teile stimmen, 4 korrigiert (Palit RTX 5070 Ti GamingPro-S OC 1.479 → 1.605 €, Pure Power 13 M 550 W, Seasonic Focus GX-850 und GX-1000).
+- 139 Alternate-Links mit zweiter Quelle verglichen: alle zeigen auf dasselbe Produkt. 3 weitere entfernt (Windows 11 Home/Pro führten zur französischen Version, Logitech MK540 zum US-Layout).
+- 16 hochgerechnete Preise waren zu niedrig und wurden angehoben. Untergrenze: 83 % des Alternate-Preises, bei RAM und SSD 90 %.
+
+**Kombinationen**
+- Eigener Prüfer ohne App-Regeln (Sockel, RAM, Maße, Radiator, Netzteil, Kühlung, Budgetsumme) im echten App-Code: im Schlussstand rund 4.000 freie und 2.600 Fälle mit behaltenen Teilen, über alle Zwischenstände mehr als 50.000. Kein Konflikt, keine Abweichung von der App-Prüfung, kein behaltenes Teil geändert, kein Budget ohne Hinweis überschritten.
+- Behoben: Planungsaufschlag bei Alternate verschenkte Budget; RAM/SSD wurden gleich auf die kleinste statt auf die nächstkleinere Größe gekürzt; Büro-PC mit teurer CPU statt mehr RAM; Gehäuse mit reinem SFX-Netzteil ohne Blick auf den Netzteilpreis; 1500-W-Netzteil aus Restbudget; mATX-Board im ATX-Gehäuse als letzte Sparstufe fehlte; Ryzen 9 7900X trotz Schätzpreis gewählt.
+- Bekannt: RAM- und SSD-Wunsch gehen vor Bildrate. Mehr Budget kann deshalb weniger FPS bringen, wenn dadurch der RAM-Wunsch wieder erfüllt wird (6 von 1.800 Budgetstufen).
+
+## Runde 14 (25.12.2026): Fertig-PCs, Laptops, Konsolen
+- **Quellen:** Produkt- und Kategorieseiten von Alternate und Dubaro, Medion-Shop, Hersteller-UVP für Konsolen. Der PCGH-Preisvergleich wurde nicht abgefragt.
+- **Fertig-PCs:** 52 Einträge, 32 mit Tagespreis (davon einer ausverkauft, einer nicht lagernd), 20 ohne Bestätigung als Novemberpreis markiert. Entfernt: 5 nicht mehr gelistete Alternate-PCs, 10 Komplettsystem-Einträge und der Dubaro-Sammeleintrag; ersetzt durch 19 konkrete Dubaro-PCs und 6 Alternate-PCs.
+- **Laptops:** 17 Einträge, 13 mit Tagespreis, 4 als Novemberpreis markiert. Gigabyte Aorus Master 16 entfernt (bei Alternate nicht mehr lieferbar).
+- **Konsolen:** PS5 Slim Digital 600 €, Xbox Series X 800 € (UVP). PS5 Pro: UVP 899,99 €, zur UVP ausverkauft, daher Handelspreis ab ca. 1.299 € (Pressebericht, nicht selbst beim Händler geprüft).
+- **Behoben:** Unbestätigte Novemberpreise standen in der Rangliste vorn, weil sie niedriger sind. Sie zählen dort und beim nächstgelegenen Laptop nicht mehr mit; im PDF steht bei Laptops „Preis unbelegt“.
+- **Grenze:** Leistungsindizes und Leistungsaufnahme der Laptops sind Richtwerte nach Chipklasse, keine Messungen.
+
+## Runde 15 (26.12.2026): nur geprüfte Quellen
+- **Quellen:** rund 50 Shops und Hersteller geprüft (`robots.txt`, Erreichbarkeit, lesbarer Preis, Lagerstand). Neu dabei: Office-Partner, Reichelt, Memory PC, Megaport, Bestware (XMG) sowie der Medion-Shop für PCs und Laptops. Abgelehnt: Shops mit Abrufsperre, gesperrter Suche oder ausdrücklichem Verbot (Liste in der App unter „Prüfstand“).
+- **Teile:** 275 von 337 kaufbaren Teilen mit echtem Angebot (vorher 190), 86 Preise geändert. Die Hochrechnungen lagen meist zu niedrig, oft um 10 bis 20 %. 62 Teile bleiben „nicht bestätigt“, vor allem Mainboards, Monitore, RAM-Kits und Kühler.
+- **Aussortiert:** B-Ware, Varianten mit Kühlkörper, falsche Kit-Größen und Latenzen, ein mutmaßlicher Gebrauchthändler, eine RTX 5060 27 % unter dem zweitbesten Angebot, ein Kühler mit nur einem Angebot zum doppelten Vortagspreis.
+- **Fertig-PCs 85 (67 geprüft), Laptops 37 (33 geprüft).** Ohne bestätigten Preis: ausgeblendet, einblendbar.
+- **Konsolen:** Pressewert für die PS5 Pro (1.299 €) entfernt. Lieferbar ist sie bei Office-Partner für 1.999 €; UVP 899,99 €, bei Sony ausverkauft. Xbox Series X: UVP, bei Microsoft nicht vorrätig.
+- **Kombinationen:** 4.666 Fälle mit neuen Preisen (2.162 frei, 2.504 mit behaltenen Teilen): kein Konflikt, keine Abweichung.
+- **Grenze:** Leistungsindizes, Laptop-Verbrauch und fehlende Laptop-Gewichte sind nicht gemessen bzw. nicht angegeben.
