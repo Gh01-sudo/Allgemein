@@ -1425,3 +1425,13 @@ Geprüft wurden die 15 neuen Teile, rund 30 der 62 Preisänderungen (alle 23 Gra
 - **Konsolen:** Pressewert für die PS5 Pro (1.299 €) entfernt. Lieferbar ist sie bei Office-Partner für 1.999 €; UVP 899,99 €, bei Sony ausverkauft. Xbox Series X: UVP, bei Microsoft nicht vorrätig.
 - **Kombinationen:** 4.666 Fälle mit neuen Preisen (2.162 frei, 2.504 mit behaltenen Teilen): kein Konflikt, keine Abweichung.
 - **Grenze:** Leistungsindizes, Laptop-Verbrauch und fehlende Laptop-Gewichte sind nicht gemessen bzw. nicht angegeben.
+
+## Runde 16 (26.12.2026): Code-Review
+19 Befunde, alle behoben. Die wichtigsten:
+- **Preise:** Lieferbare, günstigere Alternate-Angebote zählen jetzt als Bestpreis (vorher 25 Teile zu teuer). Vier Karten bleiben wegen der 15-%-Regel ausgenommen.
+- **Vergleiche:** Fertig-PCs ohne System rechnen mit dem gewählten Betriebssystem; Monitor, Tastatur und Maus zählen dort nicht mit; „günstiger als deiner“ und „Passt“ stimmen.
+- **Gehäuse:** Ein Radiator in der Front verkürzt überall den Platz für die Grafikkarte.
+- **Upgrades:** bleiben im Budget, Netzteil wird beim Prozessorwechsel geprüft, Vorzeichen stimmen.
+- **Sicherheit:** PDF-Bibliotheken laufen nur mit passender SHA-512-Prüfsumme (gegen die Originaldateien geprüft).
+- **Abfrageskripte:** melden Abruffehler getrennt von „kein Angebot“.
+- **Tests:** 52 bisherige und 13 neue (`tests/preise-vergleich.js`) bestanden.

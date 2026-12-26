@@ -3,7 +3,9 @@
 # Ausgabe: Shop, Preis, lieferbar, Name, Herstellernummer, Link. Nur dasselbe Modell (Herstellernummer!) übernehmen.
 import html,re,subprocess,sys,time,urllib.parse as U
 def get(u):
-    return subprocess.run(['curl','-sSL','-m','30','-A','pc-price-check/1.0',u],capture_output=True,text=True,errors='ignore').stdout
+    r=subprocess.run(['curl','-sSfL','-m','30','-A','pc-price-check/1.0',u],capture_output=True,text=True,errors='ignore')
+    if r.returncode:print(f'Abruf fehlgeschlagen: {u} ({r.stderr.strip()})',file=sys.stderr,flush=True)
+    return r.stdout
 T=lambda s:re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]+>',' ',s))).strip()
 def f(r,b,d=''):
     m=re.search(r,b,re.S);return html.unescape(m[1]).strip() if m else d
