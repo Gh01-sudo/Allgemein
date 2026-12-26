@@ -1435,3 +1435,9 @@ Geprüft wurden die 15 neuen Teile, rund 30 der 62 Preisänderungen (alle 23 Gra
 - **Sicherheit:** PDF-Bibliotheken laufen nur mit passender SHA-512-Prüfsumme (gegen die Originaldateien geprüft).
 - **Abfrageskripte:** melden Abruffehler getrennt von „kein Angebot“.
 - **Tests:** 52 bisherige und 13 neue (`tests/preise-vergleich.js`) bestanden.
+
+## Runde 17 (26.12.2026): Plattformwahl, Löschen, mehr Infos
+- **Neu:** Plattformwahl AMD/Intel mit Direktvergleich, „Alles löschen“ mit Auswahl und Rückgängig, Karte „Daten und Fakten“.
+- **Gefunden und behoben:** Nach „Alles leeren“ füllte die Automatik beim Neuladen alles wieder auf. Kopfzeile, Druckansicht und Preishinweis nannten noch den 25. Dezember und alte Preisbegriffe.
+- **Geprüft:** 7.718 Zufallskombinationen mit fester Plattform: immer die richtige Marke, kein Konflikt, behaltene Grafikkarte unverändert.
+- **Grenze:** Im ATX-Format beginnt (mit der kleinsten RAM- und SSD-Größe) ein passender PC bei 862 € (AMD) bzw. 869 € (Intel); darunter meldet die App das. Angaben zur Zukunft der Sockel sind Einschätzungen, keine Zusagen.

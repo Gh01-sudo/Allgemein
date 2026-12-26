@@ -134,6 +134,14 @@ Interaktiver PC-Konfigurator: Du wählst die Teile, die dir wichtig sind, und di
 - Bildrate je Auflösung, Kostenverteilung, Upgrade-Stufen und Strom.
 - Reihenfolge: Wichtigstes zuerst; jeder Abschnitt lässt sich einklappen, der Zustand wird gemerkt.
 
+## Plattform, Löschen, Daten und Fakten
+- **AMD oder Intel:** Schalter „Plattform“ (Egal, AMD, Intel) für Prozessor und Mainboard; die Grafikkarte bleibt unberührt. Ein behaltenes Teil der anderen Marke wird ersetzt, mit Hinweis und „Rückgängig“. Wählst du von Hand einen Prozessor der anderen Marke, folgt der Schalter.
+- **Karte „AMD oder Intel?“:** rechnet beide Plattformen mit denselben Vorgaben durch und vergleicht Preis, Bildrate, Leistung, Verbrauch und Zukunft des Sockels.
+- **Alles löschen:** Bauteile, Einstellungen und gespeicherte Konfigurationen einzeln ankreuzbar, danach einmal rückgängig zu machen. Die leere Werkbank bleibt auch nach dem Neuladen leer.
+- **Daten und Fakten:** Engpass, Prozessor-Reserve, RAM-Bandbreite und Latenz, nutzbarer SSD-Platz, Verbrauch und Kosten über 5 Jahre, stärkster passender Prozessor und stärkste passende Grafikkarte.
+
+Tests dazu: `node pc-konfigurator/tests/plattform-loeschen.js`.
+
 ## Preise
 Stand 26.12.2026, 346 Teile. Es zählen nur geprüfte Quellen: automatischer Abruf erlaubt, Seite erreichbar, Modell über Artikel- oder Herstellernummer bestätigt.
 - **Preis geprüft:** echtes Angebot vom 26.12.2026 ohne Versand, aus hardwaredealz.com, Alternate, Office-Partner oder Reichelt. Am Teil steht, woher der Preis kommt.

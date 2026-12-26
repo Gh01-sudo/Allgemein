@@ -89,6 +89,24 @@ button,input,select{font:inherit;color:inherit}
 .chip small{font-weight:400;color:var(--muted);font-size:12px}
 .chip:hover{border-color:var(--accent)}
 
+.btn.danger{color:var(--bad);border-color:var(--bad)}.btn.danger:hover{background:var(--bad-soft);color:var(--bad);border-color:var(--bad)}
+.btn.danger.solid{background:var(--bad-soft)}.btn.danger:disabled{opacity:.45;cursor:not-allowed}
+.clear-panel{max-width:520px}.clear-list{display:flex;flex-direction:column;gap:10px;padding:16px}.clear-list .pdf-opt{align-items:flex-start}.clear-list .pdf-opt small{display:block}
+.undo-bar{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;display:flex;gap:12px;align-items:center;width:max-content;max-width:min(680px,calc(100vw - 32px));padding:10px 14px;border-radius:10px;border:1px solid var(--accent);background:var(--surface);color:var(--ink);box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:14px}
+.undo-bar span{flex:1 1 auto;min-width:0}.undo-bar .btn{flex:none}
+.plat{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.plat-c{border:1px solid var(--line);border-radius:10px;background:var(--sunk);padding:12px 14px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.plat-c.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.plat-h{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}.plat-h b{font-family:var(--f-display);font-size:20px}
+.plat-p{font-size:13.5px}.plat-p small{color:var(--muted);display:block}
+.plat-c .btn{align-self:flex-start;margin-top:auto}
+.fact-t{width:100%;border-collapse:collapse;font-size:13.5px}.fact-t td{padding:5px 0;border-top:1px solid var(--line);vertical-align:top}.fact-t tr:first-child td{border-top:0}
+.fact-t td:last-child{text-align:right;font-weight:600;padding-left:10px;overflow-wrap:anywhere}.fact-t small{display:block;color:var(--muted);font-weight:400}
+.fact-t .fw{color:var(--ok)}
+.kc-facts{grid-column:1/-1}.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 28px}
+.empty-start{padding:22px 18px;display:flex;flex-direction:column;gap:12px;grid-column:1/-1;border:1px solid var(--line);border-radius:12px;background:var(--sunk);margin-bottom:10px}.empty-start h3{font-size:19px}.empty-start p{margin:0;color:var(--muted)}
+@media (max-width:720px){.plat,.facts{grid-template-columns:minmax(0,1fr)}}
+
 /* Raster */
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:18px;align-items:start}
 @media (max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}}
@@ -538,7 +556,7 @@ label.btn{display:inline-flex;align-items:center}
 @media (max-width:720px){
   .head p{display:none}
   #viewKonfig:not([hidden]){display:flex;flex-direction:column;gap:14px}
-  #viewKonfig>.hero{order:0}#viewKonfig>.controls{order:1}#viewKonfig>main{order:2}#viewKonfig>#kInfo{order:3}
+  #viewKonfig>.hero{order:0}#viewKonfig>.controls,#viewKonfig>#platCard{order:1}#viewKonfig>main{order:2}#viewKonfig>#kInfo{order:3}
   #kPros li:nth-child(n+4),#kCons li:nth-child(n+4),#kTips li:nth-child(n+4){display:none}
   .mk small{display:none}
   .slot{grid-template-columns:minmax(0,1fr);padding:12px}
@@ -644,7 +662,7 @@ label.btn{display:inline-flex;align-items:center}
 .slot-cat{justify-content:space-between}
 .slot-sep{grid-column:1/-1}
 #viewKonfig:not([hidden]){display:flex;flex-direction:column}
-#viewKonfig>.hero{order:0}#viewKonfig>.controls{order:1}#viewKonfig>main{order:2}#viewKonfig>#kInfo{order:3}
+#viewKonfig>.hero{order:0}#viewKonfig>.controls,#viewKonfig>#platCard{order:1}#viewKonfig>main{order:2}#viewKonfig>#kInfo{order:3}
 .opt-slot{min-height:0}
 @media (max-width:1180px){.slots{grid-template-columns:minmax(0,1fr)}}
 @keyframes flash{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--cc,var(--accent)) 70%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
@@ -805,7 +823,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 <div class="wrap">
   <header class="head">
     <div>
-      <div class="eyebrow">PC-Konfigurator · Preise Deutschland, Stand 25. Dezember 2026</div>
+      <div class="eyebrow">PC-Konfigurator · Preise Deutschland, Stand 26. Dezember 2026</div>
       <h1>PC-Werkbank</h1>
       <p>Wähle die Teile, die dir wichtig sind. Die Werkbank ergänzt den Rest passend dazu und prüft Sockel, Speicher, Maße, Kühlung und Netzteil.</p>
     </div>
@@ -984,6 +1002,14 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
   </section>
   <section class="controls" aria-label="Einstellungen">
     <div class="ctl">
+      <span class="ctl-label" id="platLabel">Plattform</span>
+      <div class="seg" role="radiogroup" aria-labelledby="platLabel" id="platSeg">
+        <button type="button" role="radio" data-act="plat" data-v="any" data-tip="Die Automatik nimmt die Plattform, die besser passt">Egal</button>
+        <button type="button" role="radio" data-act="plat" data-v="AMD" data-tip="Prozessor und Mainboard von AMD (Ryzen). Die Grafikkarte bleibt davon unberührt">AMD</button>
+        <button type="button" role="radio" data-act="plat" data-v="Intel" data-tip="Prozessor und Mainboard für Intel (Core). Die Grafikkarte bleibt davon unberührt">Intel</button>
+      </div>
+    </div>
+    <div class="ctl">
       <span class="ctl-label" id="profLabel">Einsatz</span>
       <div class="seg" role="radiogroup" aria-labelledby="profLabel" id="profileSeg">
         <button type="button" role="radio" data-profile="gaming" id="prof-gaming">Gaming</button>
@@ -1000,13 +1026,16 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
     <div class="ctl">
       <label class="switch"><input type="checkbox" id="autofill" checked> Fehlende Teile automatisch ergänzen</label>
     </div>
+    <div class="ctl"><button type="button" class="btn danger" data-act="openClear">Alles löschen …</button></div>
   </section>
 
+  <section class="card" id="platCard" aria-label="AMD oder Intel"><h2>AMD oder Intel? <span class="eyebrow">beide mit deinen Vorgaben durchgerechnet</span></h2><div id="platOut"></div></section>
   <section class="kinfo" id="kInfo" aria-label="Auf einen Blick">
     <section class="card kcard kc-kpi" aria-label="Kennzahlen"><h2>Kennzahlen <span class="eyebrow">Richtwerte</span></h2><div class="mkpis" id="kKpis"></div></section>
     <section class="card kcard kc-fps" aria-label="Spiele und Anwendungen"><h2>Spiele und Anwendungen <span class="eyebrow" id="kFpsSub"></span></h2><div class="scroll" id="kFps"></div></section>
     <section class="card kcard" aria-label="Stärken und Schwächen"><h2>Stärken und Schwächen</h2><div class="kpc"><ul class="plist3 p" id="kPros"></ul><ul class="plist3 c" id="kCons"></ul></div><h3 class="kh3">Kauf- und Einbautipps</h3><ul class="ktips" id="kTips"></ul></section>
     <section class="card kcard" aria-label="Spar- und Upgrade-Tipps"><h2>Spar- und Upgrade-Tipps <span class="eyebrow">per Klick übernehmen</span></h2><div id="kUp"></div></section>
+    <section class="card kcard kc-facts" aria-label="Daten und Fakten"><h2>Daten und Fakten <span class="eyebrow">aus den Daten deiner Teile berechnet</span></h2><div class="facts" id="kFacts"></div></section>
   </section>
 
   <main class="grid">
@@ -1015,7 +1044,24 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
   </main>
   </div>
 
-  <p class="note"><b>Zu den Preisen:</b> Teile mit „Preis geprüft“ zeigen das günstigste deutsche Angebot vom 25. Dezember 2026 (hardwaredealz.com, ohne Versand). „Fortgeschrieben“ heißt: Bestpreis vom 25. November, angepasst an die Preisentwicklung bei Alternate. „Geschätzt“ heißt: kein neuer Einzelpreis gefunden, Novemberpreis mit der mittleren Preisentwicklung vergleichbarer Teile fortgeschrieben. Alternate-Preise sind vom 25. Dezember. Grafikkarten, Arbeitsspeicher und SSDs sind wegen der Speicherkrise stark überteuert und schwanken täglich; vor dem Kauf über „Preis prüfen“ vergleichen. Leistungswerte sind Richtwerte: Gaming-Index RTX 5080 = 105, Multi-Core-Index Ryzen 9 9950X = 100 (Cinebench-Messreihen). Die Bildraten im Dashboard sind daraus geschätzt und ersetzen keine Benchmarks.</p>
+  <p class="note"><b>Zu den Preisen:</b> „Preis geprüft“ heißt: echtes, lieferbares Angebot vom 26. Dezember 2026 aus einer der geprüften Quellen (Liste im Prüfstand), ohne Versand. „Nicht bestätigt“ heißt: Dort gab es kein Angebot, der Preis ist vom November hochgerechnet. Grafikkarten, Arbeitsspeicher und SSDs sind wegen der Speicherkrise stark überteuert und schwanken täglich; vor dem Kauf über „Preis prüfen“ vergleichen. Leistungswerte sind Richtwerte: Gaming-Index RTX 5080 = 105, Multi-Core-Index Ryzen 9 9950X = 100 (Cinebench-Messreihen). Die Bildraten im Dashboard sind daraus geschätzt und ersetzen keine Benchmarks.</p>
+</div>
+
+<div class="undo-bar" id="undoBar" role="status" aria-live="polite" hidden></div>
+
+<div class="picker" id="clearDlg" hidden>
+  <div class="panel clear-panel" role="dialog" aria-modal="true" aria-labelledby="clearTitle">
+    <div class="panel-head">
+      <div class="panel-title"><h2 id="clearTitle">Was soll gelöscht werden?</h2><button type="button" class="btn" data-act="closeClear">Abbrechen</button></div>
+      <p class="panel-note">Direkt danach kannst du das Löschen einmal rückgängig machen.</p>
+    </div>
+    <div class="plist clear-list">
+      <label class="pdf-opt"><input type="checkbox" data-clr="parts"> <span><b>Alle Bauteile</b><small class="subline" id="clrParts"></small></span></label>
+      <label class="pdf-opt"><input type="checkbox" data-clr="settings"> <span><b>Budget und Einstellungen</b><small class="subline">Plattform, Einsatz, Budget und alle Regler auf Standard</small></span></label>
+      <label class="pdf-opt"><input type="checkbox" data-clr="saves"> <span><b>Gespeicherte Konfigurationen</b><small class="subline" id="clrSaves"></small></span></label>
+      <div class="row-btns"><button type="button" class="btn" data-act="clrAll">Alles ankreuzen</button><button type="button" class="btn danger solid" data-act="doClear" id="clearGo">Löschen</button></div>
+    </div>
+  </div>
 </div>
 
 <div class="picker" id="saveDlg" hidden>
@@ -1701,7 +1747,11 @@ const $=s=>document.querySelector(s);
 /* ---------- Zustand ---------- */
 const KEY="pcwerkbank.v1";
 const DEF_PARAMS={mix:60,res:3,fps:60,ram:32,storage:1000,quiet:80,size:"ATX",hours:4,kwh:0.35};
-let state={profile:"gaming",budget:null,bBasis:"best",bReserve:0,auto:true,picks:{},params:Object.assign({},DEF_PARAMS),view:"konfig"};
+let state={profile:"gaming",budget:null,bBasis:"best",bReserve:0,auto:true,plat:"any",picks:{},params:Object.assign({},DEF_PARAMS),view:"konfig"};
+/* Plattformwahl: betrifft Prozessor und Mainboard, nicht die Grafikkarte */
+const cleanPlat=v=>v==="AMD"||v==="Intel"?v:"any";
+const partBrand=(cat,x)=>!x?null:cat==="cpu"?x.brand:cat==="board"?(/^AM\d/.test(x.socket)?"AMD":"Intel"):null;
+const platOk=(cat,x)=>state.plat==="any"||(cat!=="cpu"&&cat!=="board")||partBrand(cat,x)===state.plat;
 const cleanBasis=v=>v==="alt"?"alt":"best",cleanReserve=v=>[0,3,5].includes(v)?v:0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
 /* Parameter aus Speicher, Link, Code oder Datei: nur gültige Werte übernehmen (sonst stürzen Auswahl und Darstellung ab) */
@@ -1722,7 +1772,7 @@ function load(){
     const picks={};
     for(const c in s.picks){const v=s.picks[c];if(v&&get(c,v.id)&&(v.src==="user"||v.src==="auto"))picks[c]={id:v.id,src:v.src};}
     const params=cleanParams(s.params);
-    state={profile:Object.keys(WEIGHTS).includes(s.profile)?s.profile:"gaming",budget:(typeof s.budget==="number"&&s.budget>0)?s.budget:null,bBasis:cleanBasis(s.bBasis),bReserve:cleanReserve(s.bReserve),auto:s.auto!==false,picks,params,view:["dash","ov","cmp","up","su","chk"].includes(s.view)?s.view:"konfig"};
+    state={profile:Object.keys(WEIGHTS).includes(s.profile)?s.profile:"gaming",budget:(typeof s.budget==="number"&&s.budget>0)?s.budget:null,bBasis:cleanBasis(s.bBasis),bReserve:cleanReserve(s.bReserve),auto:s.auto!==false,plat:cleanPlat(s.plat),picks,params,view:["dash","ov","cmp","up","su","chk"].includes(s.view)?s.view:"konfig"};
     return true;
   }catch(e){return false;}
 }
@@ -1979,7 +2029,7 @@ function quietGpu(r,pool){
 }
 function choose(cat,picks,T,alloc){
   const parts=resolve(picks);
-  const ev=DB[cat].map(p=>({p,iss:issuesFor(cat,p,parts,state.profile)}));
+  const ev=DB[cat].filter(p=>platOk(cat,p)).map(p=>({p,iss:issuesFor(cat,p,parts,state.profile)}));
   const noErr=ev.filter(e=>!e.iss.some(i=>i.level==="error"));
   const clean=noErr.filter(e=>!e.iss.some(i=>i.level==="warn"));
   let pool=(clean.length?clean:noErr.length?noErr:ev).map(e=>e.p);
@@ -2082,7 +2132,7 @@ function squeezeBudget(p,cats,B){
     for(const cat of cats){
       if(!p[cat]||p[cat].src!=="auto")continue;
       const cur=get(cat,p[cat].id),rest=Object.assign({},p);delete rest[cat];const rp=resolve(rest);
-      const c=DB[cat].filter(x=>!x.eol&&!x.skip&&!x.generic&&x.price<cur.price
+      const c=DB[cat].filter(x=>!x.eol&&!x.skip&&!x.generic&&platOk(cat,x)&&x.price<cur.price
         &&!(cat==="gpu"&&x.none&&state.profile!=="office")
         &&!(cat==="ram"&&x.cap<P().ram)&&!(cat==="ssd"&&x.cap<P().storage)
         &&!(cat==="cooler"&&x.kind==="boxed"&&state.profile!=="office"&&!(rp.cpu&&rp.cpu.box&&rp.cpu.cool<=90))
@@ -2149,7 +2199,7 @@ function budgetSearch(base,T,relax,B,ignoreBudget){
   const known=new Set(checkAll(fixed,state.profile).filter(i=>i.level==="warn").map(i=>i.msg));
   const office=state.profile==="office";
   /* Prozessoren: passend zu behaltenen Teilen, Pareto-Front aus Plattformkosten und Leistung */
-  let cpus=base.cpu?[get("cpu",base.cpu.id)]:DB.cpu.filter(x=>!x.eol&&!x.skip&&!issuesFor("cpu",x,Object.assign({},fixed,{gpu:undefined}),state.profile).some(i=>i.level==="error"));
+  let cpus=base.cpu?[get("cpu",base.cpu.id)]:DB.cpu.filter(x=>!x.eol&&!x.skip&&platOk("cpu",x)&&!issuesFor("cpu",x,Object.assign({},fixed,{gpu:undefined}),state.profile).some(i=>i.level==="error"));
   if(!base.cpu){
     if(office){const ig=cpus.filter(x=>x.igpu);if(ig.length)cpus=ig;}
     else if(!relax.igpu){const n=cpus.filter(x=>!(x.ig>=12));if(n.length)cpus=n;}
@@ -2331,7 +2381,7 @@ function fillCore(base){
       for(const cat of order){
         if(!p[cat]||p[cat].src!=="auto")continue;
         const cur=get(cat,p[cat].id),rest=Object.assign({},p);delete rest[cat];const rp=resolve(rest);
-        const c=DB[cat].filter(x=>!x.eol&&!x.skip&&!x.generic&&x.price<cur.price
+        const c=DB[cat].filter(x=>!x.eol&&!x.skip&&!x.generic&&platOk(cat,x)&&x.price<cur.price
           &&!(cat==="gpu"&&x.none&&state.profile!=="office")
           &&!(cat==="ram"&&x.cap<P().ram)&&!(cat==="ssd"&&x.cap<P().storage)
           &&!(cat==="cooler"&&x.kind==="boxed"&&state.profile!=="office")
@@ -2396,7 +2446,10 @@ function fillCore(base){
   return p;
 }
 let prevIds={};
+/* Selbst gewählter Prozessor (sonst Mainboard) der anderen Marke: Die Plattformwahl folgt dem Teil */
+function syncPlat(){if(state.plat==="any")return;for(const c of ["cpu","board"]){const k=state.picks[c];if(k&&k.src==="user"){state.plat=partBrand(c,get(c,k.id));return;}}}
 function recompute(){
+  syncPlat();hideUndo();
   prevIds={};for(const c in state.picks)prevIds[c]=state.picks[c].id;
   if(state.auto)state.picks=withBudgetBasis(()=>fillMissing(userOnly()));
   save();render();
@@ -2486,7 +2539,7 @@ function betterOptions(cat,cur,ctx,max){
   if(!cur||cur.none||cur.kind==="boxed")return [];
   const base=betterMetric(cat,cur,ctx);let best=base;const front=[];
   if(XCAT.has(cat))return [];
-  const list=DB[cat].filter(p=>p.id!==cur.id&&!p.none&&p.kind!=="boxed"&&!p.eol&&!p.skip&&!p.generic&&!(cat==="gpu"&&cur.of&&p.of===cur.of))
+  const list=DB[cat].filter(p=>p.id!==cur.id&&platOk(cat,p)&&!p.none&&p.kind!=="boxed"&&!p.eol&&!p.skip&&!p.generic&&!(cat==="gpu"&&cur.of&&p.of===cur.of))
     .filter(p=>{const iss=issuesFor(cat,p,ctx,state.profile);return !iss.some(i=>i.level==="error"||i.level==="warn");})
     .filter(p=>{
       if(cat==="psu")return p.watt>=cur.watt&&p.watt<=Math.max(cur.watt,recPsu(ctx)*1.2)&&(p.form===cur.form||!(ctx["case"]&&ctx["case"].psu.includes(cur.form)));
@@ -2538,7 +2591,8 @@ function renderSlots(parts,issues){
   }).join("");
   const nKeep=CORE.filter(c=>state.picks[c.k]&&state.picks[c.k].src==="user").length;
   const bar=`<div class="slot-bar"><span><b>${nKeep} von ${CORE.length}</b> Kernteilen behalten${state.budget?` · Budget ${eur(state.budget)} ist bindend`:""}<small>Nur freigegebene Teile werden automatisch gewählt. Selbst ausgewählte Teile werden behalten.</small></span><span class="actions"><button type="button" class="btn" data-act="keepAll"${nKeep===CORE.length?" disabled":""}>Alle behalten</button><button type="button" class="btn ghost" data-act="releaseAll"${nKeep===0||!state.auto?" disabled":""}>Alle freigeben</button></span></div>`;
-  $("#slots").innerHTML=bar+html;
+  const empty=!Object.keys(state.picks).length?`<div class="empty-start"><h3>Noch keine Teile gewählt</h3><p>Lass dir ein komplettes System zusammenstellen oder such jedes Teil selbst aus.</p><div class="row-btns"><button type="button" class="btn primary" data-act="buildPlat" data-v="AMD">AMD-System</button><button type="button" class="btn primary" data-act="buildPlat" data-v="Intel">Intel-System</button><button type="button" class="btn" data-act="buildPlat" data-v="any">Bestes von beiden</button><button type="button" class="btn" data-act="buildSelf">Selbst auswählen</button><button type="button" class="btn ghost" data-act="loadStart">Start-Konfiguration laden</button></div></div>`:"";
+  $("#slots").innerHTML=empty+bar+html;
 }
 function gamingLabel(gpu,cpu){
   if(!gpu)return null;
@@ -2600,7 +2654,7 @@ function renderSummary(parts,issues){
         <button type="button" class="btn" data-act="openPrint">Drucken</button>
         <button type="button" class="btn" data-act="copy">Teileliste kopieren</button>
         ${!state.auto&&missing.length?`<button type="button" class="btn" data-act="fill">Fehlende ergänzen</button>`:""}
-        <button type="button" class="btn" data-act="reset">Alles leeren</button>
+        <button type="button" class="btn danger" data-act="openClear">Alles löschen …</button>
       </div>
       <span class="toast" id="toast" role="status" aria-live="polite"></span>
       <textarea id="copyFallback" hidden readonly aria-label="Teileliste zum Kopieren"></textarea>
@@ -2697,6 +2751,8 @@ function render(){
   const bi=$("#budget");if(document.activeElement!==bi)bi.value=state.budget||"";
   {const a=$("#bBasis"),r=$("#bReserve");if(a)a.value=state.bBasis;if(r)r.value=String(state.bReserve);}
   $("#autofill").checked=state.auto;
+  document.querySelectorAll("#platSeg button").forEach(b=>b.setAttribute("aria-checked",String(b.dataset.v===state.plat)));
+  if(state.view==="konfig")schedulePlat();
   renderView();
   if(state.view==="dash"){
     SLIDERS.forEach(d=>{const el=$("#sl-"+d.k);if(el&&document.activeElement!==el)el.value=sliderPos(d.k);const o=$("#out-"+d.k);if(o)o.textContent=sliderText(d.k);});
@@ -3584,6 +3640,7 @@ function renderKInfo(parts,issues){
     k("Lautstärke",esc(noise.label),esc(noise.why.join(", ")||"ausgewogen"),noise.cls,"Schätzung aus Kühlreserve, Netzteil-Last, Gehäusedämmung und GPU-Kühler"),
     k("Speicher",ram?ram.cap+" GB":"–",parts.ssd?fmtCap(parts.ssd.cap)+" SSD":"","","Arbeitsspeicher und SSD")
   ].join("");
+  renderFacts(parts);
   // Spiele und Anwendungen kompakt
   const e=appEstimates(parts),ri=p.res;
   $("#kFpsSub").textContent="geschätzte FPS je Spiel";
@@ -3607,6 +3664,122 @@ function renderKInfo(parts,issues){
   const svSum=savingsList(parts).reduce((a,x)=>a+x.cur.price-x.p.price,0);
   $("#kUp").innerHTML=(st.length?`<h3 class="kh3">Bestes Upgrade pro Euro</h3><div class="up">${st.map((x,i)=>`<span>${i+1}. ${esc(x.c.label)}: <b>${esc(x.o.name)}</b><br><small class="subline">${esc(benefitText(x.c.k,x.pt,x.o,parts))}</small></span><span class="${x.d>0?"delta-neg":"delta-pos"}">${signEur(x.d)}</span><span></span><button type="button" class="btn" data-act="take" data-cat="${x.c.k}" data-id="${esc(x.o.id)}">Übernehmen</button>`).join("")}</div>`:`<p class="subline">Kein passendes Upgrade ${state.budget?"im Budget ":""}gefunden.</p>`)+
     (sv.length?`<h3 class="kh3">Sparen ohne Nachteile <span class="delta-pos">bis −${eur(svSum)}</span></h3><div class="up">${sv.map(x=>`<span>${esc(x.c.label)}: <b>${esc(x.p.name)}</b><br><small class="subline">statt ${esc(x.cur.name)} · ${esc(saveNote(x.c.k,x.cur,x.p,parts))}</small></span><span class="delta-pos">−${eur(x.cur.price-x.p.price)}</span><span></span><button type="button" class="btn" data-act="take" data-cat="${x.c.k}" data-id="${esc(x.p.id)}">Übernehmen</button>`).join("")}</div>`:`<h3 class="kh3">Sparen ohne Nachteile</h3><p class="subline">Deine Teile sind bereits die günstigsten gleichwertigen im Katalog.</p>`);
+}
+
+/* ---------- Plattformvergleich AMD / Intel ---------- */
+/* Zusammenstellung für eine Marke mit denselben Vorgaben: behaltene Teile bleiben, nur Prozessor und Mainboard der anderen Marke werden ersetzt */
+function platBuild(brand){
+  const s0={plat:state.plat,picks:state.picks},n0=budgetNotes,m0=budgetMiss,base={};
+  for(const c in state.picks){const k=state.picks[c];if((state.auto&&k.src!=="user")||partBrand(c,get(c,k.id))===(brand==="AMD"?"Intel":"AMD"))continue;base[c]={id:k.id,src:"user"};}
+  state.plat=brand;state.picks=base;
+  try{return withBudgetBasis(()=>fillMissing(base));}catch(e){return null;}
+  finally{state.plat=s0.plat;state.picks=s0.picks;budgetNotes=n0;budgetMiss=m0;}
+}
+const SOCKET_INFO={AM5:"weitere Ryzen-Generationen angekündigt",LGA1851:"nächste Generation voraussichtlich mit neuem Sockel",LGA1700:"kein Aufrüstpfad mehr"};
+let platKey="",platRes=null,platTimer=null;
+/* Zwei komplette Suchläufe: erst nach dem Zeichnen rechnen und das Ergebnis merken, solange sich nichts ändert */
+function schedulePlat(){
+  const k=JSON.stringify([state.picks,state.budget,state.bBasis,state.bReserve,state.profile,state.auto,state.params]);
+  if(k===platKey){drawPlat();return;}
+  clearTimeout(platTimer);$("#platOut").setAttribute("aria-busy","true");if(!platRes)$("#platOut").innerHTML='<p class="subline">Wird berechnet …</p>';
+  platTimer=setTimeout(()=>{platRes={AMD:platBuild("AMD"),Intel:platBuild("Intel")};platKey=k;drawPlat();},30);
+}
+function drawPlat(){
+  const out=$("#platOut");out.removeAttribute("aria-busy");
+  const X={};for(const b of ["AMD","Intel"]){const parts=platRes[b]&&resolve(platRes[b]);if(!parts||!parts.cpu||!parts.board){out.innerHTML='<p class="subline">Mit deinen behaltenen Teilen lässt sich kein Vergleich rechnen. Gib Teile frei.</p>';return;}
+    X[b]={p:parts,m:metrics(parts),fhd:buildFps(parts,0)};}
+  const ri=P().res,A=X.AMD,I=X.Intel,cur=state.picks.cpu?partBrand("cpu",get("cpu",state.picks.cpu.id)):null;
+  const rows=[["Gesamtpreis",x=>x.m.price,eur,-1],[`Bildrate ${RES[ri].label}`,x=>x.m.fps,v=>v+" FPS",1]].concat(ri?[["Bildrate Full HD",x=>x.fhd,v=>v+" FPS",1]]:[],[["Spiele-Index",x=>x.p.cpu.g,v=>v,1],["Multi-Core-Index",x=>x.p.cpu.m,v=>v,1],["Prozessor unter Volllast",x=>x.p.cpu.power,v=>v+" W",-1]]);
+  const card=b=>{const x=X[b],o=X[b==="AMD"?"Intel":"AMD"],q=x.p,nC=DB.cpu.filter(c=>c.socket===q.cpu.socket&&!c.eol).length,capB=budgetCap();
+    const over=capB&&budgetSum(q)>capB;
+    return `<div class="plat-c${cur===b?" on":""}"><div class="plat-h"><b>${b}</b>${cur===b?'<span class="tag user">dein System</span>':""}${state.plat===b?'<span class="tag rec">festgelegt</span>':""}</div>
+      <div class="plat-p"><b>${esc(q.cpu.name)}</b><small>${esc(spec("cpu",q.cpu))}</small></div><div class="plat-p"><b>${esc(q.board.name)}</b><small>${esc(spec("board",q.board))}</small></div>
+      <table class="fact-t"><tbody>${rows.map(([l,f,fmt,dir])=>`<tr><td>${esc(l)}</td><td class="num${(f(x)-f(o))*dir>0?" fw":""}">${fmt(f(x))}</td></tr>`).join("")}
+      <tr><td>Sockel ${esc(q.cpu.socket)}</td><td>${esc(SOCKET_INFO[q.cpu.socket]||"–")}<small>${nC} Prozessoren zur Auswahl, ${DB.board.filter(z=>z.socket===q.cpu.socket&&!z.eol).length} Mainboards lieferbar</small></td></tr></tbody></table>
+      ${over?`<p class="slot-msg warn">Liegt ${eur(budgetSum(q)-capB)} über deinem Budget.</p>`:""}${x.m.err?'<p class="slot-msg error">Passt nicht zu allen behaltenen Teilen.</p>':""}
+      ${cur===b&&state.plat===b?"":`<button type="button" class="btn${cur===b?"":" primary"}" data-act="${cur?"plat":"buildPlat"}" data-v="${b}">${cur===b?`Bei ${b} bleiben`:`Auf ${b} ${cur?"wechseln":"setzen"}`}</button>`}</div>`;};
+  const better=(f,dir)=>{const d=(f(A)-f(I))*dir;return Math.abs(d)<0.5?null:d>0?"AMD":"Intel";};
+  const bits=[],pw=better(x=>x.m.price,-1),fw=better(x=>x.m.fps,1),gw=better(x=>x.p.cpu.g,1),mw=better(x=>x.p.cpu.m,1);
+  bits.push(pw?`${pw} ist ${eur(Math.abs(A.m.price-I.m.price))} günstiger.`:"Beide kosten gleich viel.");
+  bits.push(fw?`${fw} bringt ${Math.abs(A.m.fps-I.m.fps)} FPS mehr in ${RES[ri].label}.`:`In ${RES[ri].label} sind beide gleich schnell${gw?`; bei niedriger Auflösung hat ${gw} mehr Reserve`:""}.`);
+  if(mw)bits.push(`Bei Video, 3D und Kompilieren ist ${mw} schneller (${X[mw].p.cpu.m} gegen ${X[mw==="AMD"?"Intel":"AMD"].p.cpu.m}).`);
+  const kept=Object.keys(state.picks).filter(c=>state.picks[c].src==="user"&&c!=="cpu"&&c!=="board").length;
+  out.innerHTML=`<p class="verdict">${bits.join(" ")}</p><div class="plat">${card("AMD")}${card("Intel")}</div><p class="subline">Gerechnet mit ${[state.budget?"deinem Budget":"","deinen Reglern",kept?"deinen behaltenen Teilen":""].filter(Boolean).join(", ").replace(/, ([^,]*)$/," und $1")}. Grün: besserer Wert. Leistung sind Richtwerte.</p>`;
+}
+/* Plattform festlegen; ein behaltener Prozessor oder ein behaltenes Mainboard der anderen Marke wird dafür ersetzt */
+function setPlat(v){
+  const snap=takeSnap(),gone=[];state.plat=cleanPlat(v);
+  if(state.plat!=="any")for(const c of ["cpu","board"]){const k=state.picks[c],x=k&&get(c,k.id);if(x&&!platOk(c,x)){gone.push({c,x,user:k.src==="user"});delete state.picks[c];}}
+  if(gone.length&&!state.auto){
+    /* Automatik aus: nur die entfernten Teile ersetzen, alles andere bleibt, auch Lücken */
+    const base={};for(const c in state.picks)base[c]={id:state.picks[c].id,src:"user"};
+    const res=withBudgetBasis(()=>fillMissing(base));if(res)gone.forEach(g=>{if(res[g.c])state.picks[g.c]=res[g.c];});
+  }
+  recompute();
+  if(gone.length){const u=gone.filter(g=>g.user);offerUndo(`${state.plat}-System gewählt.`+(u.length?` Ersetzt, obwohl behalten: ${u.map(g=>g.x.name).join(" und ")}.`:" Prozessor und Mainboard sind neu gewählt."),snap);}
+}
+/* ---------- Löschen und Rückgängig ---------- */
+const CLR_KEYS=["pcwerkbank.saves","pcwerkbank.variants"];
+function takeSnap(){const st={};CLR_KEYS.forEach(k=>{try{st[k]=localStorage.getItem(k);}catch(e){}});return {s:JSON.stringify(state),n:budgetNotes.slice(),st};}
+let undoBarSnap=null;
+function hideUndo(){undoBarSnap=null;const b=$("#undoBar");if(b)b.hidden=true;}
+function offerUndo(msg,snap){undoBarSnap=snap;const b=$("#undoBar");b.innerHTML=`<span>${esc(msg)}</span><button type="button" class="btn primary" data-act="undoBar">Rückgängig</button><button type="button" class="btn ghost" data-act="undoClose" aria-label="Meldung schließen">✕</button>`;b.hidden=false;}
+function runUndo(){
+  const x=undoBarSnap;if(!x)return;const v=state.view;state=JSON.parse(x.s);state.view=v;budgetNotes=x.n;
+  for(const k in x.st)try{if(x.st[k]==null)localStorage.removeItem(k);else localStorage.setItem(k,x.st[k]);}catch(e){}
+  hideUndo();save();renderSliders();render();
+}
+let clearFocus=null;
+const clrBoxes=()=>[...document.querySelectorAll("[data-clr]")];
+function clrSync(){$("#clearGo").disabled=!clrBoxes().some(b=>b.checked);}
+function openClear(){
+  clearFocus=document.activeElement;const n=Object.keys(state.picks).length,sv=loadSaves().length,va=Object.keys(loadVariants()).length;
+  $("#clrParts").textContent=n?`${n} Teile für ${eur(partsTotal(resolve(state.picks)))}`:"derzeit keine gewählt";
+  $("#clrSaves").textContent=sv||va?`${sv} gespeichert, ${va} Varianten (A/B) in diesem Browser`:"derzeit keine gespeichert";
+  clrBoxes().forEach(b=>b.checked=b.dataset.clr!=="saves");clrSync();$("#clearDlg").hidden=false;setTimeout(()=>clrBoxes()[0].focus(),0);
+}
+function closeClear(){$("#clearDlg").hidden=true;if(clearFocus&&clearFocus.isConnected)clearFocus.focus();}
+function doClear(){
+  const on=Object.fromEntries(clrBoxes().map(b=>[b.dataset.clr,b.checked])),snap=takeSnap(),what=[];
+  if(on.saves){CLR_KEYS.forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});if(/^(save|var):/.test(cmpSel))cmpSel="";what.push("gespeicherte Konfigurationen");}
+  if(on.settings){state.budget=null;state.bBasis="best";state.bReserve=0;state.plat="any";state.profile="gaming";state.auto=true;state.params=Object.assign({},DEF_PARAMS,{mix:20});what.unshift("Einstellungen");}
+  if(on.parts){state.picks={};budgetNotes=[];what.unshift("Bauteile");}
+  suTarget=null;suWhat={cat:"gpu",id:null};undoSnap=null;$("#dUndo").innerHTML="";closeClear();
+  if(on.settings&&!on.parts)recompute();else{prevIds={};save();render();}
+  renderSliders();offerUndo("Gelöscht: "+what.join(", ")+".",snap);
+}
+/* ---------- Daten und Fakten ---------- */
+function renderFacts(parts){
+  const {cpu,gpu,board,ram,ssd,ssd2,psu,cooler}=parts,cs=parts["case"],p=P(),hasG=gpu&&!gpu.none,nf=(v,d)=>v.toLocaleString("de-DE",{maximumFractionDigits:d||0});
+  const G={"Leistung":[],"Speicher":[],"Strom und Wärme":[],"Zukunft und Preis":[]},add=(g,l,v,sub)=>G[g].push([l,v,sub||""]);
+  const total=partsTotal(parts),load=cpu||hasG?estLoad(parts):0;
+  if(cpu&&hasG){
+    const lim=RES.map((r,i)=>gpuFps(gpu,cpu,i)>cpuCap(cpu)?r.label:null).filter(Boolean);
+    add("Leistung","Bremst zuerst",lim.length===RES.length?"der Prozessor":lim.length?"je nach Auflösung":"die Grafikkarte",lim.length&&lim.length<RES.length?"Prozessor in "+lim.join(", ")+", sonst Grafikkarte":"in allen Auflösungen");
+    const own=gpuFps(gpu,cpu,p.res),cap=cpuCap(cpu);add("Leistung",`Prozessor-Reserve in ${RES[p.res].label}`,cap>=own?"+"+nf((cap/own-1)*100)+" %":"keine",cap>=own?"so viel schneller dürfte die Grafikkarte sein":"die Grafikkarte wird ausgebremst");
+    const need=needVram();add("Leistung","Grafikspeicher",gpu.vram+" GB",gpu.vram>=need?`reicht für ${RES[p.res].label} (empfohlen ab ${need} GB)`:`knapp für ${RES[p.res].label}: empfohlen ab ${need} GB`);
+  }
+  if(cpu)add("Leistung","Kerne / Threads",cpu.cores+" / "+cpu.threads,"bis "+nf(cpu.boost,1)+" GHz");
+  if(ram){const ch=Math.min(2,ram.modules);add("Speicher","RAM-Bandbreite","ca. "+nf(ram.speed*8*ch/1000)+" GB/s",`rechnerisch, DDR5-${ram.speed} mit ${ch===2?"zwei Kanälen":"einem Kanal"}`);add("Speicher","RAM-Latenz",nf(ram.cl*2000/ram.speed,1)+" ns",`CL${ram.cl}, kleiner ist besser · ${nf(ram.price/ram.cap,2)} € je GB`);}
+  if(ssd){const gb=ssd.cap+(ssd2?ssd2.cap:0),win=gb*1e9/Math.pow(2,30);add("Speicher","SSD, wie Windows sie anzeigt","ca. "+nf(win)+" GB",`${fmtCap(gb)} laut Hersteller${ssd2?", beide SSDs zusammen":""}`);
+    add("Speicher","Platz für Spiele","ca. "+Math.max(0,Math.floor((gb-100)/100)),"zu je 100 GB, 100 GB für Windows und Programme abgezogen");
+    add("Speicher","SSD-Preis",eur(ssd.price/(ssd.cap/1000))+" je TB",`liest bis ${nf(ssd.read)} MB/s`);}
+  if(load){const w=load*0.7,kwh=w*p.hours*365/1000;add("Strom und Wärme","Beim Spielen","ca. "+nf(w)+" W","70 % der Volllast; fast alles davon wird Wärme im Raum");
+    add("Strom und Wärme","Verbrauch im Jahr","ca. "+nf(kwh)+" kWh",`${eur(kwh*p.kwh)} bei ${p.hours} h am Tag`);
+    if(psu)add("Strom und Wärme","Netzteil-Auslastung",Math.round(load/psu.watt*100)+" %",`${load} von ${psu.watt} W bei Volllast`);
+    if(cooler&&cpu)add("Strom und Wärme","Kühlreserve",(cooler.cap>=cpu.cool?"+":"−")+Math.abs(Math.round((cooler.cap/cpu.cool-1)*100))+" %",`Kühler ca. ${cooler.cap} W, Prozessor braucht ca. ${cpu.cool} W`);
+    if(hasG&&cpu)add("Strom und Wärme","Bildrate je 100 W",nf(buildFps(parts,p.res)/load*100,1)+" FPS",`in ${RES[p.res].label}, bei Volllast`);
+    if(total)add("Zukunft und Preis","Kosten über 5 Jahre",eur(total+kwh*p.kwh*5),`Kauf ${eur(total)} + Strom ${eur(kwh*p.kwh*5)}, ohne Versand`);}
+  if(cpu){const up=DB.cpu.filter(x=>x.socket===cpu.socket&&!x.eol&&x.id!==cpu.id),bg=up.filter(x=>x.g>cpu.g).sort((a,b)=>b.g-a.g)[0],bm=up.filter(x=>x.m>cpu.m).sort((a,b)=>b.m-a.m)[0];
+    add("Zukunft und Preis","Schnellster Tausch-Prozessor",bg?shortName(bg.name):bm?shortName(bm.name):"du hast ihn schon",`Sockel ${cpu.socket}: ${SOCKET_INFO[cpu.socket]||""}${bg?` · für Spiele, ${eur(bg.price)}`:bm?` · für Multi-Core, ${eur(bm.price)}`:""}`);}
+  if(cs&&psu&&cpu){const ctx=Object.assign({},parts);delete ctx.gpu;delete ctx.monitor;
+    const bigger=DB.gpu.filter(x=>!x.none&&!x.eol&&!x.generic&&(!hasG||x.g>gpu.g)&&!issuesFor("gpu",x,ctx,state.profile).some(i=>i.level!=="info")).sort((a,b)=>b.g-a.g||a.price-b.price)[0];
+    add("Zukunft und Preis","Stärkste passende Grafikkarte",bigger?shortName(bigger.name):"du hast sie schon",bigger?`ohne neues Netzteil, Gehäuse oder Prozessor · ${eur(bigger.price)}`:"mehr geht nur mit anderem Netzteil, Gehäuse oder Prozessor");}
+  if(board)add("Zukunft und Preis","Ausbau",`bis ${board.maxRam} GB RAM`,`${ram?Math.max(0,board.slots-ram.modules):board.slots} RAM-Plätze und ${Math.max(0,board.m2-(ssd?1:0)-(ssd2?1:0))} M.2-Plätze frei`);
+  {const L=Object.values(parts).filter(x=>x.price>0),top=L.slice().sort((a,b)=>b.price-a.price)[0],ck=L.filter(x=>x.chk).length;
+    if(top)add("Zukunft und Preis","Größter Kostenpunkt",Math.round(top.price/total*100)+" %",esc(shortName(top.name))+" für "+eur(top.price));
+    if(L.length)add("Zukunft und Preis","Geprüfte Preise",`${ck} von ${L.length}`,ck===L.length?"alle mit Angebot vom 26.12.2026":"der Rest ist hochgerechnet, siehe Prüfstand");}
+  $("#kFacts").innerHTML=Object.entries(G).filter(x=>x[1].length).map(([g,L])=>`<div><h3 class="kh3">${g}</h3><table class="fact-t"><tbody>${L.map(([l,v,sub])=>`<tr><td>${esc(l)}${sub?`<small>${sub}</small>`:""}</td><td class="num">${esc(String(v))}</td></tr>`).join("")}</tbody></table></div>`).join("");
 }
 
 /* ---------- Bauanleitung ---------- */
@@ -4459,6 +4632,8 @@ function renderPicker(){
   });
   if(pickerOf)rows=rows.filter(r=>r.p.id===pickerOf||r.p.of===pickerOf);
   else if(q)rows=rows.filter(r=>(r.p.name+" "+spec(cat,r.p)).toLowerCase().includes(q));
+  const offPlat=onlyOk?rows.filter(r=>!platOk(cat,r.p)).length:0;
+  if(onlyOk)rows=rows.filter(r=>platOk(cat,r.p));
   const hidden=onlyOk?rows.filter(r=>r.lvl==="error").length:0;
   if(onlyOk)rows=rows.filter(r=>r.lvl!=="error");
   const perf=p=>cat==="cpu"?score("cpu",p):cat==="gpu"?p.g:p.tier*1000+score(cat,p);
@@ -4503,7 +4678,8 @@ function renderPicker(){
       <span class="opt-price"><span class="price">${eur(o.price)}</span><span class="subline">${esc(deltaPrice(o.price-curP.price))}</span></span>
       <span class="status ok">▲ ${esc(benefitText(cat,curP,o,Object.assign({},fullCtx,{[cat]:curP})))}</span></button>`).join("")}</div>`:"";
   $("#plist").innerHTML=betterHtml+(html||`<div class="empty-list">Keine passenden Teile gefunden.</div>`)+
-    (hidden?`<div class="empty-list">${hidden} unpassende Teile ausgeblendet. „Nur passende“ abwählen, um sie zu sehen.</div>`:"");
+    (hidden?`<div class="empty-list">${hidden} unpassende Teile ausgeblendet. „Nur passende“ abwählen, um sie zu sehen.</div>`:"")+
+    (offPlat?`<div class="empty-list">${offPlat} Teile der anderen Plattform ausgeblendet, weil „${esc(state.plat)}“ gewählt ist. „Nur passende“ abwählen, um sie zu sehen.</div>`:"");
 }
 
 /* ---------- Teileliste kopieren ---------- */
@@ -4511,7 +4687,7 @@ function buildText(){
   const parts=resolve(state.picks);let total=0;
   const lines=[`PC-Werkbank – Konfiguration (${PROFILE_NAME[state.profile]})`,""];
   for(const c of CATS){const p=parts[c.k];if(!p)continue;total+=p.price;lines.push(`${c.label}: ${p.name} – ${p.price?eur(p.price):"0 €"}`);}
-  lines.push("",`Summe: ${eur(total)} (Preise Stand 25. Dezember 2026, teils geschätzt)`);
+  lines.push("",`Summe: ${eur(total)} (Preise Stand 26. Dezember 2026, teils nicht bestätigt)`);
   if(parts.cpu||parts.gpu)lines.push(`Geschätzte Last: ca. ${estLoad(parts)} W, empfohlenes Netzteil ab ${recPsu(parts)} W`);
   const iss=checkAll(parts,state.profile).filter(i=>i.level!=="info");
   if(iss.length){lines.push("","Zu prüfen:");iss.forEach(i=>lines.push("- "+i.msg));}
@@ -4533,7 +4709,7 @@ const SKEY="pcwerkbank.saves";
 const embedded=(()=>{try{return window.self!==window.top;}catch(e){return true;}})();
 function loadSaves(){try{const a=JSON.parse(localStorage.getItem(SKEY)||"[]");return Array.isArray(a)?a:[];}catch(e){return [];}}
 function writeSaves(a){try{localStorage.setItem(SKEY,JSON.stringify(a));return true;}catch(e){return false;}}
-function snapshot(){return {v:1,picks:JSON.parse(JSON.stringify(state.picks)),params:Object.assign({},state.params),profile:state.profile,budget:state.budget,bBasis:state.bBasis,bReserve:state.bReserve,auto:state.auto};}
+function snapshot(){return {v:1,picks:JSON.parse(JSON.stringify(state.picks)),params:Object.assign({},state.params),profile:state.profile,budget:state.budget,bBasis:state.bBasis,bReserve:state.bReserve,auto:state.auto,plat:state.plat};}
 function cfgTotal(picks){let t=0;for(const c in picks){const x=get(c,picks[c].id);if(x)t+=x.price;}return t;}
 function applySnapshot(o){
   if(!o||typeof o!=="object"||!o.picks)return false;
@@ -4542,10 +4718,10 @@ function applySnapshot(o){
   const params=cleanParams(o.params);
   state.picks=picks;state.params=params;state.profile=Object.keys(WEIGHTS).includes(o.profile)?o.profile:state.profile;
   state.budget=(typeof o.budget==="number"&&o.budget>0)?o.budget:null;state.auto=o.auto!==false;
-  state.bBasis=cleanBasis(o.bBasis);state.bReserve=cleanReserve(o.bReserve);
+  state.bBasis=cleanBasis(o.bBasis);state.bReserve=cleanReserve(o.bReserve);state.plat=cleanPlat(o.plat);
   recompute();renderSliders&&renderSliders();render();return true;
 }
-function encodeCfg(o){const j=JSON.stringify({v:1,p:Object.fromEntries(Object.entries(o.picks).map(([c,v])=>[c,(v.src==="user"?"u:":"a:")+v.id])),r:o.params,f:o.profile,b:o.budget,a:o.auto,bb:o.bBasis,br:o.bReserve});return "PCW1:"+btoa(unescape(encodeURIComponent(j)));}
+function encodeCfg(o){const j=JSON.stringify({v:1,p:Object.fromEntries(Object.entries(o.picks).map(([c,v])=>[c,(v.src==="user"?"u:":"a:")+v.id])),r:o.params,f:o.profile,b:o.budget,a:o.auto,bb:o.bBasis,br:o.bReserve,pl:o.plat});return "PCW1:"+btoa(unescape(encodeURIComponent(j)));}
 function decodeCfg(code){
   code=String(code||"").trim();
   try{
@@ -4553,7 +4729,7 @@ function decodeCfg(code){
     if(!code.startsWith("PCW1:"))return null;
     const o=JSON.parse(decodeURIComponent(escape(atob(code.slice(5).replace(/\s+/g,"")))));
     const picks={};for(const c in o.p||{}){const [src,id]=String(o.p[c]).split(":");picks[c]={id,src:src==="u"?"user":"auto"};}
-    return {picks,params:o.r,profile:o.f,budget:o.b,auto:o.a,bBasis:o.bb,bReserve:o.br};
+    return {picks,params:o.r,profile:o.f,budget:o.b,auto:o.a,bBasis:o.bb,bReserve:o.br,plat:o.pl};
   }catch(e){return null;}
 }
 let pendingDelete=null,saveLastFocus=null;
@@ -4593,7 +4769,7 @@ function printHtml(){
   const warn=issues.filter(i=>i.level!=="info"),info=issues.filter(i=>i.level==="info");
   const tips=[],seen=new Set(info.map(i=>i.msg));CATS.forEach(c=>{const x=parts[c.k];if(!x)return;prosCons(c.k,x,parts).N.forEach(n=>{if(/HDD-Käfig/.test(n)&&[...seen].some(m=>/HDD-Käfig/.test(m)))return;if(!seen.has(n)){seen.add(n);tips.push(`${c.label}: ${n}`);}});});
   return `<h1>PC-Konfiguration</h1>
-   <div class="meta">PC-Werkbank · erstellt am ${esc(today)} · Einsatz: ${esc(PROFILE_NAME[state.profile])}${state.budget?" · Budget "+eur(state.budget):""} · Preise Stand 25. Dezember 2026</div>
+   <div class="meta">PC-Werkbank · erstellt am ${esc(today)} · Einsatz: ${esc(PROFILE_NAME[state.profile])}${state.budget?" · Budget "+eur(state.budget):""} · Preise Stand 26. Dezember 2026</div>
    <div class="kv4" style="margin-top:12px">
      <div><span>Gesamtpreis</span><b>${eur(total)}</b></div>
      <div><span>${parts.os?"inkl. Betriebssystem":"mit Windows 11 Pro"}</span><b>${eur(total+winAdd(parts))}</b></div>
@@ -4647,11 +4823,11 @@ document.addEventListener("click",e=>{
 $("#saveForm").addEventListener("submit",e=>{e.preventDefault();doSave($("#saveName").value);});
 $("#fileIn").addEventListener("change",e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{let o=null;try{o=JSON.parse(r.result);}catch(err){}if(o&&applySnapshot(o)){flash("#codeToast",`Datei „${f.name}“ geladen.`);renderSaves();}else flash("#codeToast","Die Datei enthält keine gültige Konfiguration.");e.target.value="";};r.readAsText(f);});
 $("#saveDlg").addEventListener("click",e=>{if(e.target.id==="saveDlg")closeSave();});
-document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(!$("#pdfDlg").hidden)closePdf();else if(!$("#printDlg").hidden)closePrint();else if(!$("#saveDlg").hidden)closeSave();});
+document.addEventListener("keydown",e=>{if(e.key!=="Escape")return;if(!$("#clearDlg").hidden)closeClear();else if(!$("#pdfDlg").hidden)closePdf();else if(!$("#printDlg").hidden)closePrint();else if(!$("#saveDlg").hidden)closeSave();});
 /* ---------- Ereignisse ---------- */
 function applyStart(){
   const pr=START;
-  state.profile=pr.profile;state.budget=pr.budget;state.auto=true;state.picks={};
+  state.profile=pr.profile;state.budget=pr.budget;state.auto=true;state.plat="any";state.picks={};
   if(pr.params){const h=state.params.hours,k=state.params.kwh;state.params=Object.assign({},DEF_PARAMS,pr.params,{hours:h,kwh:k});}
   for(const c in pr.user)state.picks[c]={id:pr.user[c],src:"user"};
   recompute();
@@ -4688,7 +4864,16 @@ document.addEventListener("click",e=>{
   else if(act==="releaseAll"){CORE.forEach(c=>{if(state.picks[c.k])state.picks[c.k].src="auto";});recompute();}
   else if(act==="remove"){delete state.picks[cat];recompute();}
   else if(act==="fill"){state.picks=withBudgetBasis(()=>fillMissing(state.picks));save();render();}
-  else if(act==="reset"){state.picks={};state.budget=null;save();render();}
+  else if(act==="plat")setPlat(el.dataset.v);
+  else if(act==="buildPlat"){const snap=takeSnap();state.auto=true;state.plat=cleanPlat(el.dataset.v);recompute();offerUndo((state.plat==="any"?"System":state.plat+"-System")+" zusammengestellt.",snap);}
+  else if(act==="buildSelf"){state.auto=false;save();render();openPicker("cpu");}
+  else if(act==="loadStart"){const snap=takeSnap();applyStart();renderSliders();render();offerUndo("Start-Konfiguration geladen.",snap);}
+  else if(act==="openClear")openClear();
+  else if(act==="closeClear")closeClear();
+  else if(act==="clrAll"){clrBoxes().forEach(b=>b.checked=true);clrSync();}
+  else if(act==="doClear")doClear();
+  else if(act==="undoBar")runUndo();
+  else if(act==="undoClose")hideUndo();
   else if(act==="copy")copyList();
   else if(act==="openAll"){saveCollapsed(new Set());initCollapse();}
   else if(act==="closeAll"){saveCollapsed(new Set([...document.querySelectorAll("#viewDash .cpanel")].map(x=>x.getAttribute("aria-label"))));initCollapse();}
@@ -4703,6 +4888,8 @@ document.addEventListener("click",e=>{
   else if(act==="jump"){state.view="konfig";save();render();const b=document.querySelector(`#slots [data-cat="${cat}"]`);const sl=b&&b.closest(".slot");if(sl){sl.scrollIntoView({behavior:"smooth",block:"center"});sl.classList.add("flash","jumped");setTimeout(()=>sl.classList.remove("jumped"),1600);}if(el.dataset.pick)openPicker(cat);}
   else if(act==="undo"){if(undoSnap){const s0=JSON.parse(undoSnap);state=s0;budgetNotes=undoNotes;undoNotes=[];undoSnap=null;save();renderSliders();render();$("#dUndo").innerHTML="";}}
 });
+$("#clearDlg").addEventListener("click",e=>{if(e.target.id==="clearDlg")closeClear();});
+$("#clearDlg").addEventListener("change",clrSync);
 $("#picker").addEventListener("click",e=>{if(e.target.id==="picker")closePicker();});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#picker").hidden)closePicker();});
 $("#pSearch").addEventListener("input",()=>{pickerOf=null;renderPicker();});
@@ -4758,7 +4945,8 @@ document.addEventListener("input",e=>{
   if(t.dataset&&t.dataset.slider){onSlider(t.dataset.slider,t.value);$("#dUndo").innerHTML=`<div class="undo"><span>Regler geändert: freigegebene Teile werden automatisch neu gewählt, behaltene bleiben fest.</span><button type="button" class="btn" data-act="undo">Rückgängig</button></div>`;}
   else if(t.dataset&&t.dataset.param){state.params[t.dataset.param]=Number(t.value);save();render();}
 });
-if(!load())applyStart();else recompute();
+/* Leere Werkbank bleibt nach dem Neuladen leer */
+if(!load())applyStart();else if(Object.keys(state.picks).length)recompute();
 importFromHash();window.addEventListener("hashchange",importFromHash);
 renderSliders();render();
 })();
