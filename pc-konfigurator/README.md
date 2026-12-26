@@ -141,6 +141,10 @@ Stand 26.12.2026, 346 Teile. Es zählen nur geprüfte Quellen: automatischer Abr
 
 Fertig-PCs und Laptops kommen von Alternate, Dubaro, Memory PC, Megaport, Medion, Office-Partner und Bestware (XMG). Geräte ohne bestätigten Preis sind ausgeblendet und lassen sich einblenden. Konsolen: Sony, Microsoft und Office-Partner. Die Liste aller Quellen samt abgelehnter Shops steht in der App unter „Prüfstand“.
 
+Ist ein Teil bei Alternate sofort lieferbar und billiger, gilt dieser Preis als Bestpreis. Liegt er mehr als 15 % darunter, zählt er als Ausreißer.
+
+Tests dazu: `node pc-konfigurator/tests/preise-vergleich.js`.
+
 **Preise neu abfragen:** `python3 pc-konfigurator/preise/abfrage.py` holt für alle Einträge in `preise/quellen.json` (Teil → hardwaredealz-Produkt) das günstigste Angebot, etwa eine Seite pro Sekunde, und gibt Teil, Preis und Shop aus. `preise/haendler.py "Suchbegriff"` zeigt Angebote von Office-Partner und Reichelt mit Herstellernummer und Lagerstand.
 
 RAM und SSDs sind seit
