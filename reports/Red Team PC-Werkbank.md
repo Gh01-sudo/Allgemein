@@ -1416,3 +1416,12 @@ Geprüft wurden die 15 neuen Teile, rund 30 der 62 Preisänderungen (alle 23 Gra
 - **Konsolen:** PS5 Slim Digital 600 €, Xbox Series X 800 € (UVP). PS5 Pro: UVP 899,99 €, zur UVP ausverkauft, daher Handelspreis ab ca. 1.299 € (Pressebericht, nicht selbst beim Händler geprüft).
 - **Behoben:** Unbestätigte Novemberpreise standen in der Rangliste vorn, weil sie niedriger sind. Sie zählen dort und beim nächstgelegenen Laptop nicht mehr mit; im PDF steht bei Laptops „Preis unbelegt“.
 - **Grenze:** Leistungsindizes und Leistungsaufnahme der Laptops sind Richtwerte nach Chipklasse, keine Messungen.
+
+## Runde 15 (26.12.2026): nur geprüfte Quellen
+- **Quellen:** rund 50 Shops und Hersteller geprüft (`robots.txt`, Erreichbarkeit, lesbarer Preis, Lagerstand). Neu dabei: Office-Partner, Reichelt, Memory PC, Megaport, Bestware (XMG) sowie der Medion-Shop für PCs und Laptops. Abgelehnt: Shops mit Abrufsperre, gesperrter Suche oder ausdrücklichem Verbot (Liste in der App unter „Prüfstand“).
+- **Teile:** 275 von 337 kaufbaren Teilen mit echtem Angebot (vorher 190), 86 Preise geändert. Die Hochrechnungen lagen meist zu niedrig, oft um 10 bis 20 %. 62 Teile bleiben „nicht bestätigt“, vor allem Mainboards, Monitore, RAM-Kits und Kühler.
+- **Aussortiert:** B-Ware, Varianten mit Kühlkörper, falsche Kit-Größen und Latenzen, ein mutmaßlicher Gebrauchthändler, eine RTX 5060 27 % unter dem zweitbesten Angebot, ein Kühler mit nur einem Angebot zum doppelten Vortagspreis.
+- **Fertig-PCs 85 (67 geprüft), Laptops 37 (33 geprüft).** Ohne bestätigten Preis: ausgeblendet, einblendbar.
+- **Konsolen:** Pressewert für die PS5 Pro (1.299 €) entfernt. Lieferbar ist sie bei Office-Partner für 1.999 €; UVP 899,99 €, bei Sony ausverkauft. Xbox Series X: UVP, bei Microsoft nicht vorrätig.
+- **Kombinationen:** 4.666 Fälle mit neuen Preisen (2.162 frei, 2.504 mit behaltenen Teilen): kein Konflikt, keine Abweichung.
+- **Grenze:** Leistungsindizes, Laptop-Verbrauch und fehlende Laptop-Gewichte sind nicht gemessen bzw. nicht angegeben.
