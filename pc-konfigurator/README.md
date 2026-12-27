@@ -142,10 +142,18 @@ Interaktiver PC-Konfigurator: Du wählst die Teile, die dir wichtig sind, und di
 
 Tests dazu: `node pc-konfigurator/tests/plattform-loeschen.js`.
 
+## Besser und günstiger
+Jedes gewählte Teil zeigt eine bessere und eine günstigere Alternative mit Preisunterschied und Wirkung, übernehmbar mit einem Klick. In der Teileauswahl stehen bis zu drei je Richtung.
+- Vorgeschlagen wird nur, was ohne Konflikt passt. Teile mit bestätigtem Preis gehen vor.
+- Gibt es keine Alternative, steht der Grund da.
+- Mit Budget steht am Vorschlag, um wie viel er es überschreitet.
+
+Tests dazu: `node pc-konfigurator/tests/alternativen.js`.
+
 ## Preise
-Stand 26.12.2026, 346 Teile. Es zählen nur geprüfte Quellen: automatischer Abruf erlaubt, Seite erreichbar, Modell über Artikel- oder Herstellernummer bestätigt.
-- **Preis geprüft:** echtes Angebot vom 26.12.2026 ohne Versand, aus hardwaredealz.com, Alternate, Office-Partner oder Reichelt. Am Teil steht, woher der Preis kommt.
-- **Nicht bestätigt:** in keiner dieser Quellen lieferbar. Der Preis ist eine Hochrechnung vom November. Die Automatik meidet solche Teile, solange es ein vergleichbares geprüftes gibt.
+Stand 27.12.2026, 461 Teile, 389 mit geprüftem Preis. Es zählen nur geprüfte Quellen: automatischer Abruf erlaubt, Seite erreichbar, Modell über Artikel- oder Herstellernummer bestätigt.
+- **Preis geprüft:** echtes Angebot vom 27.12.2026 ohne Versand, aus hardwaredealz.com, Alternate, Office-Partner oder Reichelt. Am Teil steht, woher der Preis kommt.
+- **Nicht bestätigt:** in keiner dieser Quellen lieferbar. Der Preis ist eine Hochrechnung vom November oder der letzte geprüfte Preis. Die Automatik meidet solche Teile, solange es ein vergleichbares geprüftes gibt.
 
 Fertig-PCs und Laptops kommen von Alternate, Dubaro, Memory PC, Megaport, Medion, Office-Partner und Bestware (XMG). Geräte ohne bestätigten Preis sind ausgeblendet und lassen sich einblenden. Konsolen: Sony, Microsoft und Office-Partner. Die Liste aller Quellen samt abgelehnter Shops steht in der App unter „Prüfstand“.
 

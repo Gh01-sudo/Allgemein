@@ -1441,3 +1441,13 @@ Geprüft wurden die 15 neuen Teile, rund 30 der 62 Preisänderungen (alle 23 Gra
 - **Gefunden und behoben:** Nach „Alles leeren“ füllte die Automatik beim Neuladen alles wieder auf. Kopfzeile, Druckansicht und Preishinweis nannten noch den 25. Dezember und alte Preisbegriffe.
 - **Geprüft:** 7.718 Zufallskombinationen mit fester Plattform: immer die richtige Marke, kein Konflikt, behaltene Grafikkarte unverändert.
 - **Grenze:** Im ATX-Format beginnt (mit der kleinsten RAM- und SSD-Größe) ein passender PC bei 862 € (AMD) bzw. 869 € (Intel); darunter meldet die App das. Angaben zur Zukunft der Sockel sind Einschätzungen, keine Zusagen.
+
+## Runde 18 (27.12.2026): Datenbank-Update, „Besser“ und „Günstiger“
+**Urteil:** Hält stand, nach Korrekturen. Stärkster Angriffspunkt: Die Automatik wählt nach Preis, ein einziger falsch beschrifteter Artikel verfälscht also viele Zusammenstellungen.
+- **Bestand:** alle 346 Teile neu abgeglichen, 27 Preise geändert, 115 neue Teile (30 Mainboards, 24 Netzteile, 14 Monitore, 13 Gehäuse, 10 SSDs, 9 RAM-Kits, 5 Lüfter, 4 Prozessoren, 3 Kühler, 3 Grafikkarten). Jetzt 461 Teile, 389 mit geprüftem Preis.
+- **Falsch beschriftet, nicht aufgenommen:** Lexar Ares „32 GB Kit“ (laut Teilenummer ein Einzelmodul), G.Skill NeoX „64 GB“ (16-GB-Module), Vengeance RGB „16 GB Kit“ (32-GB-Kit).
+- **Ausreißer verworfen:** Thermalright Peerless Assassin 120 SE (einziges Angebot zum doppelten Vortagspreis), RTX 5060 Low Profile, Fractal Terra.
+- **Abgleich mit den Datenblättern:** fünf Angaben korrigiert (ASUS B840M-A: höchstens 192 GB RAM, Kingston NV3 4 TB: 6.000 MB/s, drei Monitorangaben). RAM-Limit, M.2-Plätze und WLAN der übrigen 29 neuen Mainboards stimmen.
+- **Alter Fehler behoben:** Die Upgrade-Roadmap konnte nie ein stärkeres Netzteil oder einen Kühler mit einplanen und meldete deshalb bei kleinen Budgets „am oberen Ende“.
+- **Fertig-PCs, Laptops, Konsolen:** 102 Geräte heute bestätigt. 23 bleiben auf dem Stand vom November und sind ausgeblendet. PS5 Slim Digital: UVP vom 26.12.
+- **Grenzen:** Leistungswerte der vier neuen Prozessoren sind aus den K-Modellen geschätzt. Kühlleistung der drei neuen Kühler ist vorsichtig angesetzt, weil die Hersteller sie nicht angeben. Preise von Office-Partner und Reichelt stammen aus je einem Shop.

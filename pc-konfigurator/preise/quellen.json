@@ -1246,5 +1246,347 @@
 "ids": [
 22742
 ]
+},
+"u5-235": {
+"kat": "cpu",
+"ids": [
+24597
+]
+},
+"u7-265f": {
+"kat": "cpu",
+"ids": [
+24626
+]
+},
+"u7-265": {
+"kat": "cpu",
+"ids": [
+24624
+]
+},
+"u9-285": {
+"kat": "cpu",
+"ids": [
+24629
+]
+},
+"pv-2x8-6000c36": {
+"kat": "ram",
+"ids": [
+52009
+]
+},
+"pve-2x16-6000c30": {
+"kat": "ram",
+"ids": [
+34198
+]
+},
+"pvu-2x16-6400c36": {
+"kat": "ram",
+"ids": [
+34200
+]
+},
+"c-rgb-2x16-6000c32": {
+"kat": "ram",
+"ids": [
+81760
+]
+},
+"gs-neo-2x16-6000c30": {
+"kat": "ram",
+"ids": [
+59815
+]
+},
+"dc-ag400g2": {
+"kat": "cooler",
+"ids": [
+34294
+]
+},
+"sc-magoroku": {
+"kat": "cooler",
+"ids": [
+65652
+]
+},
+"dc-ag620g2": {
+"kat": "cooler",
+"ids": [
+34299
+]
+},
+"co-cx550": {
+"kat": "psu",
+"ids": [
+79200
+]
+},
+"ef-vero-550": {
+"kat": "psu",
+"ids": [
+32133
+]
+},
+"as-tufb-650": {
+"kat": "psu",
+"ids": [
+33459
+]
+},
+"co-cx650": {
+"kat": "psu",
+"ids": [
+79199
+]
+},
+"msi-a650gls": {
+"kat": "psu",
+"ids": [
+30059
+]
+},
+"co-cx750": {
+"kat": "psu",
+"ids": [
+79301
+]
+},
+"as-tufb-750": {
+"kat": "psu",
+"ids": [
+33460
+]
+},
+"dc-pn750d": {
+"kat": "psu",
+"ids": [
+24697
+]
+},
+"ef-enduro-750": {
+"kat": "psu",
+"ids": [
+33776
+]
+},
+"ef-supremo-750": {
+"kat": "psu",
+"ids": [
+30646
+]
+},
+"nzxt-c750": {
+"kat": "psu",
+"ids": [
+30667
+]
+},
+"mo-century2-850": {
+"kat": "psu",
+"ids": [
+28104
+]
+},
+"as-tufg-850": {
+"kat": "psu",
+"ids": [
+33204
+]
+},
+"ef-supremo-850": {
+"kat": "psu",
+"ids": [
+25327
+]
+},
+"ll-edge-850": {
+"kat": "psu",
+"ids": [
+24998
+]
+},
+"bq-dp14-850": {
+"kat": "psu",
+"ids": [
+31260
+]
+},
+"as-tufg-1000": {
+"kat": "psu",
+"ids": [
+59171
+]
+},
+"nzxt-c1000": {
+"kat": "psu",
+"ids": [
+30666
+]
+},
+"as-tufp-1000": {
+"kat": "psu",
+"ids": [
+63759
+]
+},
+"msi-a1000gls": {
+"kat": "psu",
+"ids": [
+29242
+]
+},
+"msi-a1250gl": {
+"kat": "psu",
+"ids": [
+16153
+]
+},
+"bq-dp14-1200": {
+"kat": "psu",
+"ids": [
+31262
+]
+},
+"ll-sp750": {
+"kat": "psu",
+"ids": [
+32091
+]
+},
+"nzxt-c850sfx": {
+"kat": "psu",
+"ids": [
+33564
+]
+},
+"ef-ventum200": {
+"kat": "case",
+"ids": [
+14415
+]
+},
+"msi-forge120a": {
+"kat": "case",
+"ids": [
+15139
+]
+},
+"as-ap201tg": {
+"kat": "case",
+"ids": [
+14005
+]
+},
+"as-a21plus": {
+"kat": "case",
+"ids": [
+14002
+]
+},
+"ef-arx500": {
+"kat": "case",
+"ids": [
+14401
+]
+},
+"ef-arx700": {
+"kat": "case",
+"ids": [
+14403
+]
+},
+"dc-ch560d": {
+"kat": "case",
+"ids": [
+14369
+]
+},
+"as-gt302": {
+"kat": "case",
+"ids": [
+14017
+]
+},
+"hy-y60": {
+"kat": "case",
+"ids": [
+14636
+]
+},
+"bq-db701": {
+"kat": "case",
+"ids": [
+14053
+]
+},
+"as-pa602": {
+"kat": "case",
+"ids": [
+14009
+]
+},
+"hy-y70": {
+"kat": "case",
+"ids": [
+14638
+]
+},
+"bq-dbp901": {
+"kat": "case",
+"ids": [
+14058
+]
+},
+"bq-pw3-120": {
+"kat": "fan",
+"ids": [
+11751
+]
+},
+"bq-pw3-140": {
+"kat": "fan",
+"ids": [
+11752
+]
+},
+"bq-sw4-140": {
+"kat": "fan",
+"ids": [
+11771
+]
+},
+"bq-swp4-120": {
+"kat": "fan",
+"ids": [
+11776
+]
+},
+"nc-a12g2-black": {
+"kat": "fan",
+"ids": [
+34442
+]
+},
+"m-sapphire-pure-rx-9070-xt": {
+"kat": "gpu",
+"ids": [
+25401
+]
+},
+"m-gigabyte-aorus-rx-9070-xt-elite": {
+"kat": "gpu",
+"ids": [
+25362
+]
+},
+"m-asus-prime-rx-9060-xt-oc": {
+"kat": "gpu",
+"ids": [
+29131
+]
 }
 }
