@@ -1451,3 +1451,11 @@ Geprüft wurden die 15 neuen Teile, rund 30 der 62 Preisänderungen (alle 23 Gra
 - **Alter Fehler behoben:** Die Upgrade-Roadmap konnte nie ein stärkeres Netzteil oder einen Kühler mit einplanen und meldete deshalb bei kleinen Budgets „am oberen Ende“.
 - **Fertig-PCs, Laptops, Konsolen:** 102 Geräte heute bestätigt. 23 bleiben auf dem Stand vom November und sind ausgeblendet. PS5 Slim Digital: UVP vom 26.12.
 - **Grenzen:** Leistungswerte der vier neuen Prozessoren sind aus den K-Modellen geschätzt. Kühlleistung der drei neuen Kühler ist vorsichtig angesetzt, weil die Hersteller sie nicht angeben. Preise von Office-Partner und Reichelt stammen aus je einem Shop.
+
+## Runde 19 (27.12.2026): Code-Review
+Sieben Befunde, alle behoben:
+- **Rückgängig:** löscht keine später gespeicherten Konfigurationen mehr und verschwindet, sobald danach etwas anderes geändert wird.
+- **Plattform:** „Auf AMD/Intel setzen“ ersetzt ein behaltenes Teil der anderen Marke und sagt es. Der Direktvergleich zeigt nicht mehr das Ergebnis einer anderen Zusammenstellung.
+- **Tausch-Prozessor:** nur noch Modelle, die das Mainboard ausreichend mit Strom versorgt.
+- **„Günstiger“:** keine falsche Aussage „schon das günstigste Teil“; Überschreitung auch bei Alternate-Preisen genannt.
+- **Tests:** 52, 13, 24 und 12 bestanden, vier davon neu.

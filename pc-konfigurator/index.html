@@ -2701,7 +2701,7 @@ function diffText(cat,cur,p,parts){
    Ohne Treffer steht in whyB/whyC der Grund. */
 function altParts(cat,cur,parts,n){
   const ctx=Object.assign({},parts);delete ctx[cat];
-  const q0=altQ(cat,cur,ctx),cap=budgetCap(),sum=cap?budgetSum(parts):0,over=x=>cap?Math.max(0,x.price<=cur.price?0:sum-budgetPrice(cur)+budgetPrice(x)-cap):0;
+  const q0=altQ(cat,cur,ctx),cap=budgetCap(),sum=cap?budgetSum(parts):0,over=x=>cap?Math.max(0,budgetPrice(x)<=budgetPrice(cur)?0:sum-budgetPrice(cur)+budgetPrice(x)-cap):0;
   /* Budgetwarnungen zählen hier nicht: Eine Überschreitung steht als eigener Hinweis am Vorschlag */
   const warnKey=i=>i.level+"|"+i.cats.join(",")+"|"+i.msg.replace(/[\d.,]+/g,"");
   const known=new Set(issuesFor(cat,cur,ctx,state.profile).filter(i=>i.level==="warn").map(warnKey));
@@ -2718,15 +2718,16 @@ function altParts(cat,cur,parts,n){
   let up=[],best=q0;for(const o of pre.length?pre:upFit)if(o.q>best+eps){up.push(o);best=o.q;}
   up=up.map(out);up=up.filter(o=>!o.over).concat(up.filter(o=>o.over));
   const lowAll=ev.filter(o=>o.x.price<cur.price&&!(o.x.none&&state.profile!=="office")&&!(o.x.kind==="boxed"&&!(ctx.cpu&&ctx.cpu.box&&ctx.cpu.cool<=90)));
-  const min=Math.max(5,cur.price*0.02),big=lowAll.filter(o=>!o.err&&o.x.price<=cur.price-min);
-  const low=tiers(big.length?big:lowAll.filter(o=>!o.err)).filter(o=>!up.length||o.x!==up[0].x);
+  /* Der Vorschlag unter „Besser“ wird hier nicht wiederholt, auch wenn er zugleich billiger ist */
+  const upIsLow=up.length&&up[0].x.price<cur.price,lowFit=lowAll.filter(o=>!o.err&&!(up.length&&o.x===up[0].x));
+  const min=Math.max(5,cur.price*0.02),big=lowFit.filter(o=>o.x.price<=cur.price-min),low=tiers(big.length?big:lowFit);
   /* Gleichwertig und billiger zuerst, sonst das beste Teil unter dem jetzigen Preis; jede weitere Stufe ist noch günstiger */
   const eq=low.filter(o=>o.q>=q0-1e-9||(!XCAT.has(cat)&&equalOrBetter(cat,cur,o.x,parts))).sort((a,b)=>a.x.price-b.x.price)[0];
   const dn=eq?[eq]:[];let last=eq?eq.x.price:Infinity;
   for(const o of low.slice().sort((a,b)=>b.q-a.q||a.x.price-b.x.price))if(o!==eq&&o.x.price<last){dn.push(o);last=o.x.price;}
   const why=(l,none)=>{const o=l.filter(z=>z.err).sort((a,b)=>Math.abs(a.x.price-cur.price)-Math.abs(b.x.price-cur.price))[0];return none+(o?` ${o.x.name} passt nicht: ${o.err.msg}`:"");};
   return {better:up.slice(0,n),cheaper:dn.slice(0,n).map(out),whyB:up.length?"":why(upAll,"Du hast schon das beste passende Teil der Datenbank."),
-    whyC:dn.length?"":cur.price?why(lowAll,"Du hast schon das günstigste passende Teil der Datenbank."):"Kostet nichts, günstiger geht nicht."};
+    whyC:dn.length?"":upIsLow?"Der Vorschlag unter „Besser“ ist zugleich die einzige günstigere passende Alternative.":cur.price?why(lowAll,"Du hast schon das günstigste passende Teil der Datenbank."):"Kostet nichts, günstiger geht nicht."};
 }
 const altBenefit=(cat,cur,x,parts)=>{if(XCAT.has(cat))return diffText(cat,cur,x,parts);const b=benefitText(cat,cur,x,parts);return b==="bessere Ausstattung"?diffText(cat,cur,x,parts):b;};
 function altTips(cat,p,parts){
@@ -3850,8 +3851,9 @@ let platKey="",platRes=null,platTimer=null;
 /* Zwei komplette Suchläufe: erst nach dem Zeichnen rechnen und das Ergebnis merken, solange sich nichts ändert */
 function schedulePlat(){
   const k=JSON.stringify([state.picks,state.budget,state.bBasis,state.bReserve,state.profile,state.auto,state.params]);
+  clearTimeout(platTimer);
   if(k===platKey){drawPlat();return;}
-  clearTimeout(platTimer);$("#platOut").setAttribute("aria-busy","true");if(!platRes)$("#platOut").innerHTML='<p class="subline">Wird berechnet …</p>';
+  $("#platOut").setAttribute("aria-busy","true");if(!platRes)$("#platOut").innerHTML='<p class="subline">Wird berechnet …</p>';
   platTimer=setTimeout(()=>{platRes={AMD:platBuild("AMD"),Intel:platBuild("Intel")};platKey=k;drawPlat();},30);
 }
 function drawPlat(){
@@ -3876,10 +3878,14 @@ function drawPlat(){
   const kept=Object.keys(state.picks).filter(c=>state.picks[c].src==="user"&&c!=="cpu"&&c!=="board").length;
   out.innerHTML=`<p class="verdict">${bits.join(" ")}</p><div class="plat">${card("AMD")}${card("Intel")}</div><p class="subline">Gerechnet mit ${[state.budget?"deinem Budget":"","deinen Reglern",kept?"deinen behaltenen Teilen":""].filter(Boolean).join(", ").replace(/, ([^,]*)$/," und $1")}. Grün: besserer Wert. Leistung sind Richtwerte.</p>`;
 }
+/* Prozessor und Mainboard der anderen Marke entfernen, sonst stellt syncPlat die Plattformwahl wieder zurück */
+function dropOffPlat(){
+  const gone=[];for(const c of ["cpu","board"]){const k=state.picks[c],x=k&&get(c,k.id);if(x&&!platOk(c,x)){gone.push({c,x,user:k.src==="user"});delete state.picks[c];}}
+  return gone;
+}
 /* Plattform festlegen; ein behaltener Prozessor oder ein behaltenes Mainboard der anderen Marke wird dafür ersetzt */
 function setPlat(v){
-  const snap=takeSnap(),gone=[];state.plat=cleanPlat(v);
-  if(state.plat!=="any")for(const c of ["cpu","board"]){const k=state.picks[c],x=k&&get(c,k.id);if(x&&!platOk(c,x)){gone.push({c,x,user:k.src==="user"});delete state.picks[c];}}
+  const snap=takeSnap();state.plat=cleanPlat(v);const gone=dropOffPlat();
   if(gone.length&&!state.auto){
     /* Automatik aus: nur die entfernten Teile ersetzen, alles andere bleibt, auch Lücken */
     const base={};for(const c in state.picks)base[c]={id:state.picks[c].id,src:"user"};
@@ -3890,13 +3896,17 @@ function setPlat(v){
 }
 /* ---------- Löschen und Rückgängig ---------- */
 const CLR_KEYS=["pcwerkbank.saves","pcwerkbank.variants"];
-function takeSnap(){const st={};CLR_KEYS.forEach(k=>{try{st[k]=localStorage.getItem(k);}catch(e){}});return {s:JSON.stringify(state),n:budgetNotes.slice(),st};}
+/* Gespeicherte Konfigurationen nur mitsichern, wenn sie gelöscht werden: sonst überschriebe „Rückgängig“ inzwischen neu Gespeichertes */
+function takeSnap(withSaves){const st={};if(withSaves)CLR_KEYS.forEach(k=>{try{st[k]=localStorage.getItem(k);}catch(e){}});return {s:JSON.stringify(state),n:budgetNotes.slice(),st};}
 let undoBarSnap=null;
 function hideUndo(){undoBarSnap=null;const b=$("#undoBar");if(b)b.hidden=true;}
 function offerUndo(msg,snap){undoBarSnap=snap;const b=$("#undoBar");b.innerHTML=`<span>${esc(msg)}</span><button type="button" class="btn primary" data-act="undoBar">Rückgängig</button><button type="button" class="btn ghost" data-act="undoClose" aria-label="Meldung schließen">✕</button>`;b.hidden=false;}
 function runUndo(){
   const x=undoBarSnap;if(!x)return;const v=state.view;state=JSON.parse(x.s);state.view=v;budgetNotes=x.n;
-  for(const k in x.st)try{if(x.st[k]==null)localStorage.removeItem(k);else localStorage.setItem(k,x.st[k]);}catch(e){}
+  /* Seit dem Löschen neu Gespeichertes bleibt erhalten */
+  for(const k in x.st)try{if(x.st[k]==null)continue;let v=x.st[k];const now=JSON.parse(localStorage.getItem(k)||"null");
+    if(now){const old=JSON.parse(v);v=JSON.stringify(Array.isArray(old)?old.concat(now.filter(n=>!old.some(o=>o.id===n.id))):Object.assign(old,now));}
+    localStorage.setItem(k,v);}catch(e){}
   hideUndo();save();renderSliders();render();
 }
 let clearFocus=null;
@@ -3910,7 +3920,7 @@ function openClear(){
 }
 function closeClear(){$("#clearDlg").hidden=true;if(clearFocus&&clearFocus.isConnected)clearFocus.focus();}
 function doClear(){
-  const on=Object.fromEntries(clrBoxes().map(b=>[b.dataset.clr,b.checked])),snap=takeSnap(),what=[];
+  const on=Object.fromEntries(clrBoxes().map(b=>[b.dataset.clr,b.checked])),snap=takeSnap(clrBoxes().some(b=>b.dataset.clr==="saves"&&b.checked)),what=[];
   if(on.saves){CLR_KEYS.forEach(k=>{try{localStorage.removeItem(k);}catch(e){}});if(/^(save|var):/.test(cmpSel))cmpSel="";what.push("gespeicherte Konfigurationen");}
   if(on.settings){state.budget=null;state.bBasis="best";state.bReserve=0;state.plat="any";state.profile="gaming";state.auto=true;state.params=Object.assign({},DEF_PARAMS,{mix:20});what.unshift("Einstellungen");}
   if(on.parts){state.picks={};budgetNotes=[];what.unshift("Bauteile");}
@@ -3940,7 +3950,7 @@ function renderFacts(parts){
     if(cooler&&cpu)add("Strom und Wärme","Kühlreserve",(cooler.cap>=cpu.cool?"+":"−")+Math.abs(Math.round((cooler.cap/cpu.cool-1)*100))+" %",`Kühler ca. ${cooler.cap} W, Prozessor braucht ca. ${cpu.cool} W`);
     if(hasG&&cpu)add("Strom und Wärme","Bildrate je 100 W",nf(buildFps(parts,p.res)/load*100,1)+" FPS",`in ${RES[p.res].label}, bei Volllast`);
     if(total)add("Zukunft und Preis","Kosten über 5 Jahre",eur(total+kwh*p.kwh*5),`Kauf ${eur(total)} + Strom ${eur(kwh*p.kwh*5)}, ohne Versand`);}
-  if(cpu){const up=DB.cpu.filter(x=>x.socket===cpu.socket&&!x.eol&&x.id!==cpu.id),bg=up.filter(x=>x.g>cpu.g).sort((a,b)=>b.g-a.g)[0],bm=up.filter(x=>x.m>cpu.m).sort((a,b)=>b.m-a.m)[0];
+  if(cpu){const only=Object.assign({},board&&{board},gpu&&gpu.none&&{gpu}),up=DB.cpu.filter(x=>x.socket===cpu.socket&&!x.eol&&x.id!==cpu.id&&!issuesFor("cpu",x,only,state.profile).some(i=>i.level!=="info")),bg=up.filter(x=>x.g>cpu.g).sort((a,b)=>b.g-a.g)[0],bm=up.filter(x=>x.m>cpu.m).sort((a,b)=>b.m-a.m)[0];
     add("Zukunft und Preis","Schnellster Tausch-Prozessor",bg?shortName(bg.name):bm?shortName(bm.name):"du hast ihn schon",`Sockel ${cpu.socket}: ${SOCKET_INFO[cpu.socket]||""}${bg?` · für Spiele, ${eur(bg.price)}`:bm?` · für Multi-Core, ${eur(bm.price)}`:""}`);}
   if(cs&&psu&&cpu){const ctx=Object.assign({},parts);delete ctx.gpu;delete ctx.monitor;
     const bigger=DB.gpu.filter(x=>!x.none&&!x.eol&&!x.generic&&(!hasG||x.g>gpu.g)&&!issuesFor("gpu",x,ctx,state.profile).some(i=>i.level!=="info")).sort((a,b)=>b.g-a.g||a.price-b.price)[0];
@@ -5029,14 +5039,14 @@ document.addEventListener("click",e=>{
   if(act==="pickModel"){const g=get("gpu",state.picks.gpu.id);openPicker("gpu");pickerOf=g.id;$("#pSearch").value=g.name.replace(/^(NVIDIA|AMD) (GeForce |Radeon )?/,"");renderPicker();}
   else if(act==="close")closePicker();
   else if(act==="choose"){state.picks[pickerCat]={id:el.dataset.id,src:"user"};closePicker();recompute();}
-  else if(act==="keep"){state.picks[cat].src="user";save();render();}
+  else if(act==="keep"){state.picks[cat].src="user";hideUndo();save();render();}
   else if(act==="release"){if(state.picks[cat])state.picks[cat].src="auto";recompute();}
-  else if(act==="keepAll"){keepCore();save();render();}
+  else if(act==="keepAll"){keepCore();hideUndo();save();render();}
   else if(act==="releaseAll"){CORE.forEach(c=>{if(state.picks[c.k])state.picks[c.k].src="auto";});recompute();}
   else if(act==="remove"){delete state.picks[cat];recompute();}
-  else if(act==="fill"){state.picks=withBudgetBasis(()=>fillMissing(state.picks));save();render();}
+  else if(act==="fill"){state.picks=withBudgetBasis(()=>fillMissing(state.picks));hideUndo();save();render();}
   else if(act==="plat")setPlat(el.dataset.v);
-  else if(act==="buildPlat"){const snap=takeSnap();state.auto=true;state.plat=cleanPlat(el.dataset.v);recompute();offerUndo((state.plat==="any"?"System":state.plat+"-System")+" zusammengestellt.",snap);}
+  else if(act==="buildPlat"){const snap=takeSnap();state.auto=true;state.plat=cleanPlat(el.dataset.v);const u=dropOffPlat().filter(g=>g.user);recompute();offerUndo((state.plat==="any"?"System":state.plat+"-System")+" zusammengestellt."+(u.length?` Ersetzt, obwohl behalten: ${u.map(g=>g.x.name).join(" und ")}.`:""),snap);}
   else if(act==="buildSelf"){state.auto=false;save();render();openPicker("cpu");}
   else if(act==="loadStart"){const snap=takeSnap();applyStart();renderSliders();render();offerUndo("Start-Konfiguration geladen.",snap);}
   else if(act==="openClear")openClear();
@@ -5114,7 +5124,7 @@ $("#budget").addEventListener("input",e=>{
 document.addEventListener("input",e=>{
   const t=e.target;
   if(t.dataset&&t.dataset.slider){onSlider(t.dataset.slider,t.value);$("#dUndo").innerHTML=`<div class="undo"><span>Regler geändert: freigegebene Teile werden automatisch neu gewählt, behaltene bleiben fest.</span><button type="button" class="btn" data-act="undo">Rückgängig</button></div>`;}
-  else if(t.dataset&&t.dataset.param){state.params[t.dataset.param]=Number(t.value);save();render();}
+  else if(t.dataset&&t.dataset.param){state.params[t.dataset.param]=Number(t.value);hideUndo();save();render();}
 });
 /* Leere Werkbank bleibt nach dem Neuladen leer */
 if(!load())applyStart();else if(Object.keys(state.picks).length)recompute();

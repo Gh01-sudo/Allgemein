@@ -1,7 +1,7 @@
 // Plattformwahl AMD/Intel, Alles löschen, Daten und Fakten. Aufruf: node pc-konfigurator/tests/plattform-loeschen.js
 const {chromium}=require('playwright'),path=require('path');
 const URL='file://'+path.join(__dirname,'../index.html');
-let pass=0,fail=0;const ok=(n,c,i)=>{c?pass++:fail++;console.log((c?'  ✓ ':'  ✗ ')+n+(c?'':' → '+JSON.stringify(i).slice(0,400)));};
+let pass=0,fail=0;const ok=(n,c,i)=>{c?pass++:fail++;console.log((c?'  ✓ ':'  ✗ ')+n+(c?'':' → '+JSON.stringify(i||'').slice(0,400)));};
 (async()=>{
   const b=await chromium.launch(),errs=[];
   const neu=async()=>{const c=await b.newContext({viewport:{width:1300,height:950}}),p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));await p.goto(URL);await p.waitForTimeout(700);
@@ -39,6 +39,16 @@ let pass=0,fail=0;const ok=(n,c,i)=>{c?pass++:fail++;console.log((c?'  ✓ ':'  
     await p.reload();await p.waitForTimeout(500);ok('bleibt nach dem Neuladen leer',!Object.keys((await p.st()).picks).length);
     await p.click('.empty-start [data-act=buildSelf]');await p.waitForTimeout(300);ok('Selbst auswählen öffnet die Teileliste ohne Automatik',await p.isVisible('#picker')&&!(await p.st()).auto);
     await p.locator('#plist .opt').first().click();await p.waitForTimeout(300);ok('ohne Automatik wird nichts ergänzt',Object.keys((await p.st()).picks).length===1);
+  })(),(async()=>{
+    const p=await neu();
+    await p.click('#platSeg [data-v=Intel]');await p.waitForTimeout(600);
+    await p.click('#hero [data-act="openSave"]');await p.fill('#saveName','Neu');await p.click('#saveForm [type=submit]');await p.keyboard.press('Escape');await p.click('[data-act=undoBar]');await p.waitForTimeout(400);
+    ok('Rückgängig löscht keine inzwischen gespeicherte Konfiguration',/"Neu"/.test(await p.evaluate(()=>localStorage.getItem('pcwerkbank.saves'))||''));
+    await p.click('#platSeg [data-v=Intel]');await p.waitForTimeout(500);const da=await p.isVisible('#undoBar');await p.click('#slots [data-act=keep]');await p.waitForTimeout(300);
+    ok('Rückgängig verschwindet, sobald danach etwas geändert wird',da&&!await p.isVisible('#undoBar'),da);
+    await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('pcwerkbank.v1'));s.auto=false;s.plat='any';s.picks={board:{id:'msi-b860-gp',src:'user'}};localStorage.setItem('pcwerkbank.v1',JSON.stringify(s));});
+    await p.reload();await p.waitForTimeout(700);await p.click('#platOut [data-act=buildPlat][data-v=AMD]');await p.waitForTimeout(600);
+    ok('„Auf AMD setzen“ ersetzt ein behaltenes Intel-Mainboard',(await p.st()).plat==='AMD'&&await p.marke()==='AMD'&&!(await p.konflikt()).length&&/Ersetzt, obwohl behalten/.test(await p.innerText('#undoBar')),await p.st());
   })(),...['AMD','Intel'].map(async m=>{
     const p=await neu();await p.click('.controls [data-act=openClear]');await p.click('#clearGo');await p.waitForTimeout(200);await p.click(`.empty-start [data-v=${m}]`);await p.waitForTimeout(500);
     const bad=[];for(const prof of ['gaming','office','creator']){await p.click('#prof-'+prof);for(const bud of [900,1300,2200,4000]){await p.fill('#budget',String(bud));await p.waitForTimeout(1000);

@@ -31,6 +31,13 @@ const zahl=t=>+t.replace(/[^\d]/g,'');
     await p.click('#slots [data-act=releaseAll]');await p.fill('#budget','1500');await p.waitForTimeout(900);const R=await p.reihen();
     ok('Mit Budget: teurere Vorschläge nennen die Überschreitung',R.some(x=>/über deinem Budget/.test(x.r[0])),R.map(x=>x.r[0]));
     ok('Mit Budget: günstigere Vorschläge ohne diesen Hinweis',!R.some(x=>/über deinem Budget/.test(x.r[1])));
+    /* Bei Alternate kann ein sonst billigeres Teil teurer sein: dann muss die Überschreitung auch bei „Günstiger“ stehen */
+    await p.selectOption('#bBasis','alt');const st=[];
+    for(const v of ['1300','1600','2000','2600']){await p.fill('#budget',v);await p.waitForTimeout(900);
+      const drin=await p.evaluate(()=>/über (deinem|dem) Budget/.test(document.querySelector('#summary').innerText));if(drin)continue;
+      const ziele=await p.evaluate(()=>[...document.querySelectorAll('.alts')].map(a=>{const t=a.querySelectorAll('.up-tip')[1],k=t.querySelector('[data-act=take]');return k&&{c:k.dataset.cat,id:k.dataset.id,h:/über deinem Budget/.test(t.innerText)};}).filter(Boolean));
+      st.push(...ziele.map(z=>[v,z.c,z.id,z.h]));}
+    ok('Budget bei Alternate: „Günstiger“ nennt eine Überschreitung',st.some(x=>x[3]),st);
   })(),(async()=>{
     const p=await neu(390);ok('Handy: kein seitliches Scrollen',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
     await p.click('#slots [data-act=releaseAll]');const bad=[];
