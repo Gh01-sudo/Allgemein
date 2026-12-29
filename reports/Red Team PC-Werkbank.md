@@ -1459,3 +1459,12 @@ Sieben Befunde, alle behoben:
 - **Tausch-Prozessor:** nur noch Modelle, die das Mainboard ausreichend mit Strom versorgt.
 - **„Günstiger“:** keine falsche Aussage „schon das günstigste Teil“; Überschreitung auch bei Alternate-Preisen genannt.
 - **Tests:** 52, 13, 24 und 12 bestanden, vier davon neu.
+
+## Runde 20 (29.12.2026): Kaufstatus, eigene Spiele, Preisverlauf, Einstieg
+**Urteil:** Hält stand, nach Korrekturen. Stärkster Angriffspunkt: Die Preisabfrage läuft künftig wöchentlich ohne Aufsicht; ein Lesefehler würde sich still in alle Zusammenstellungen fortpflanzen.
+- **Preisabfrage, vor dem ersten Eintragen gefunden:** Sie hielt alle Alternate-Teile und die Geräte von Dubaro und Bestware für nicht lieferbar, zählte Chip-Platzhalter wie Teile und hätte ein falsches Angebot (550 statt 859 €) fast übernommen. Alles behoben. Nicht übernommene Sprünge gelten jetzt als „nicht bestätigt“ statt als heute geprüft.
+- **Leistungswerte:** Der Abgleich mit ComputerBase zeigte Prozessoren ohne X3D bis 8 Punkte zu hoch, die Mehrkernwerte kleiner Ryzen zu niedrig, die RX 9070 GRE 6 Punkte zu hoch und Battlefield 6 sowie Assassin's Creed Shadows deutlich zu schnell. Angepasst, auch bei den Fertig-PCs.
+- **Folgefehler behoben:** Die Warnung „CPU bremst“ hing an festen Schwellen der alten Skala; sie rechnet jetzt mit dem Modell.
+- **Käufe:** Ein geöffneter Link oder geladener Stand überschreibt sie nicht; gekaufte Teile zählen in Einkaufsliste und Alternate-Summe nicht mehr mit.
+- **Geprüft:** 456 Zufallsfälle mit gekauften Teilen: kein gekauftes Teil geändert; die zwei gemeldeten Konflikte lagen an den gekauften Teilen selbst. Rund 1.900 Kombinationen ohne neuen Konflikt. Tests: 52, 13, 24, 12 und 38 (neu) bestanden.
+- **Grenzen:** Sechs der zwölf Spiele haben keine aktuelle Vergleichsmessung. Ob ein belegter M.2-Platz andere Steckplätze abschaltet, ist nicht hinterlegt. „Jetzt günstig“ erscheint frühestens Mitte Januar.
