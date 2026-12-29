@@ -160,8 +160,8 @@ Tests dazu: `node pc-konfigurator/tests/alternativen.js`.
 Tests dazu: `node pc-konfigurator/tests/kauf-spiele-einstieg.js`.
 
 ## Preise
-Stand 27.12.2026, 461 Teile, 389 mit geprüftem Preis. Es zählen nur geprüfte Quellen: automatischer Abruf erlaubt, Seite erreichbar, Modell über Artikel- oder Herstellernummer bestätigt.
-- **Preis geprüft:** echtes Angebot vom 27.12.2026 ohne Versand, aus hardwaredealz.com, Alternate, Office-Partner oder Reichelt. Am Teil steht, woher der Preis kommt.
+Stand 29.12.2026, 461 Teile, 380 mit geprüftem Preis. Es zählen nur geprüfte Quellen: automatischer Abruf erlaubt, Seite erreichbar, Modell über Artikel- oder Herstellernummer bestätigt.
+- **Preis geprüft:** echtes Angebot vom 29.12.2026 ohne Versand, aus hardwaredealz.com, Alternate, Office-Partner oder Reichelt. Am Teil steht, woher der Preis kommt.
 - **Nicht bestätigt:** in keiner dieser Quellen lieferbar. Der Preis ist eine Hochrechnung vom November oder der letzte geprüfte Preis. Die Automatik meidet solche Teile, solange es ein vergleichbares geprüftes gibt.
 
 Fertig-PCs und Laptops kommen von Alternate, Dubaro, Memory PC, Megaport, Medion, Office-Partner und Bestware (XMG). Geräte ohne bestätigten Preis sind ausgeblendet und lassen sich einblenden. Konsolen: Sony, Microsoft und Office-Partner. Die Liste aller Quellen samt abgelehnter Shops steht in der App unter „Prüfstand“.
@@ -170,7 +170,7 @@ Ist ein Teil bei Alternate sofort lieferbar und billiger, gilt dieser Preis als 
 
 Tests dazu: `node pc-konfigurator/tests/preise-vergleich.js`.
 
-**Preise erneuern:** `python3 pc-konfigurator/preise/aktualisieren.py` fragt alle Quellen ab und zeigt einen Bericht; mit `--schreiben` trägt es unauffällige Preise ein und schreibt den Verlauf fort. Sprünge über 20 % (bei nur einem Angebot 12 %) legt es vor, statt sie einzutragen; geprüfte übernimmt `--annehmen id,id`. Dauert wegen der Pausen rund 20 Minuten.
+**Preise erneuern:** `python3 pc-konfigurator/preise/aktualisieren.py` fragt alle Quellen ab und zeigt einen Bericht; mit `--schreiben` trägt es unauffällige Preise ein und schreibt den Verlauf fort. Sprünge über 20 % (bei nur einem Angebot 12 %) legt es vor, statt sie einzutragen; das Teil gilt so lange als „nicht bestätigt“; geprüfte übernimmt `--annehmen id,id`. Dauert wegen der Pausen rund 20 Minuten.
 
 **Einzelne Preise ansehen:** `python3 pc-konfigurator/preise/abfrage.py` holt für alle Einträge in `preise/quellen.json` (Teil → hardwaredealz-Produkt) das günstigste Angebot, etwa eine Seite pro Sekunde, und gibt Teil, Preis und Shop aus. `preise/haendler.py "Suchbegriff"` zeigt Angebote von Office-Partner und Reichelt mit Herstellernummer und Lagerstand.
 

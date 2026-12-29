@@ -39,8 +39,10 @@ def angebot(t):
     m = re.search(r'"@type"\s*:\s*"Product".*?"price"\s*:\s*"?([\d.]+)', t, re.S) or re.search(r'itemprop="price" content="([\d.]+)"', t) \
         or re.search(r'"price"\s*:\s*"?([\d.]+)', t) or re.search(r'(?:product|og):price:amount"? content="([\d.]+)', t)
     if not m: return None, False
-    st = re.search(r'schema\.org/(InStock|LimitedAvailability|OutOfStock|SoldOut|PreOrder|BackOrder|Discontinued)', t)
-    da = st[1] in ('InStock', 'LimitedAvailability') if st else 'delivery__status-available' in t[:t.find('listing-box')] if 'delivery__status' in t else False
+    g = re.search(r'class="availability-text"[^>]*availability-(\w+)', t)   # Alternate: Ampel am Preis; nur Grün ist sofort lieferbar
+    st = re.search(r'"availability"\s*:\s*"[^"]*?(InStock|LimitedAvailability|OutOfStock|SoldOut|PreOrder|BackOrder|Discontinued)', t) \
+        or re.search(r'schema\.org/(InStock|LimitedAvailability|OutOfStock|SoldOut|PreOrder|BackOrder|Discontinued)', t)
+    da = g[1] == 'GREEN' if g else st[1] in ('InStock', 'LimitedAvailability') if st else False
     return float(m[1]), da
 
 
@@ -72,6 +74,11 @@ class App:
     def preis(self, id):
         m = re.search(self.muster(id), self.s); return int(m[2]) if m else None
     def neu(self, id, p): self.s = re.sub(self.muster(id), lambda m: m[1] + str(p), self.s, count=1)
+    def chips(self):
+        """{Chip: [Modelle]} – Chip-Einträge sind Platzhalter und kosten so viel wie ihr günstigstes bestätigtes Modell."""
+        o = {}
+        for c, m in re.findall(r'\n \["([^"]+)", "([^"]+)", "', self.s): o.setdefault(c, []).append('m-' + m)
+        return o
     def geraete(self):
         o = []
         for n in ('LAPTOPS', 'PREBUILT', 'CONSOLES'):
@@ -92,13 +99,14 @@ def teile(app):
         hw = {k: [abfrage.get(v['kat'], i) for i in v['ids']] for k, v in Q.items()}
         S = fs.result()
     aus, alt, offen = {}, {}, []
+    chips = app.chips()
     for id in sorted(set(Q) | set(SH) | set(ALT)):
-        if app.preis(id) is None: continue
+        if app.preis(id) is None or id in chips: continue
         c, ok = [], False
         for r in hw.get(id, []):
             if not r: continue
             ok = True
-            c += [(x['price'], 'h', '') for x in r['offers'] if x['shop'] != 'it-market.com' and not re.search(r'\.(at|ch|pl)$', x['shop'] or '')]
+            c += [(x['price'], 'h', '', x['shop'] or '') for x in r['offers'] if x['shop'] != 'it-market.com' and not re.search(r'\.(at|ch|pl)$', x['shop'] or '')]
             if id in ALT and r['alt'] and r['alturl'] and r['alturl'].split('?')[0].split('/')[-1] == ALT[id][1].split('/')[-1]:
                 alt[id] = [round(r['alt']), ALT[id][1], 1 if r['altst'] in (0, 1) else 0]
         if id in SH:
@@ -113,7 +121,8 @@ def teile(app):
                 if r[0]: alt[id] = [round(r[0]), ALT[id][1], int(r[1])]
         if id in alt and alt[id][2] and not any(abs(x[0] - alt[id][0]) < 1 for x in c): c.append((alt[id][0], 'a', ''))
         c.sort()
-        if len(c) > 1 and c[0][0] < c[1][0] * AUSREISSER: c = c[1:]
+        # Ausreißer verwerfen; bei selbst geprüften Quellen erst ab 25 % Abstand
+        if len(c) > 1 and c[0][0] < c[1][0] * AUSREISSER and not (c[0][0] >= c[1][0] * .75 and (c[0][1] != 'h' or re.match(r'(reichelt|office-partner|alternate)', c[0][3]))): c = c[1:]
         if c: aus[id] = dict(p=round(c[0][0]), src=c[0][1], url=c[0][2], n=len(c))
         elif ok: aus[id] = None       # abgefragt, aber nicht lieferbar
         else: offen.append(id)        # Abruf fehlgeschlagen: alter Stand bleibt
@@ -163,7 +172,14 @@ def main():
         hist.setdefault(id, [0] * len(tage))[-1] = v['p']
         if v['src'] == 'h': src.pop(id, None)
         else: src[id] = [v['src'], v['url']]
+    # Auffällige Preise nicht übernehmen, den alten aber auch nicht als heute geprüft ausweisen
+    for id, a, v in auff: est.setdefault(id, 3); src.pop(id, None)
     for id in weg: est[id] = 3; src.pop(id, None)
+    for c, ms in app.chips().items():
+        p = [app.preis(m) for m in ms if m not in est and app.preis(m)]
+        if not p or not app.preis(c): continue
+        app.neu(c, min(p))
+        hist[c] = [min([hist[m][i] for m in ms if hist.get(m) and hist[m][i]], default=0) for i in range(len(tage))]
     A = app.obj('ALT'); A.update(alt)
     for n, o in (('EST', est), ('SRC', src), ('ALT', A), ('HIST', hist)): app.setz(n, o)
     app.s = re.sub(r'const HDAYS=\[.*?\];', lambda m: 'const HDAYS=' + json.dumps(tage) + ';', app.s, count=1)
