@@ -56,11 +56,11 @@ Interaktiver PC-Konfigurator: Du wählst die Teile, die dir wichtig sind, und di
   - **Kennzahlen:** Leistungsklasse, Spiele-CPU, Multi-Core, Preis je FPS, Stromkosten pro Jahr, Aufrüst-Reserve, Lautstärke, Speicher.
   - **Spiele und Anwendungen:** geschätzte FPS (eSports, AAA, Raytracing, Upscaling, Frame Generation) in allen Auflösungen und Anwendungs-Indizes.
   - **Stärken und Schwächen** des Systems mit Kauf- und Einbautipps.
-  - **Spar- und Upgrade-Tipps:** bestes Upgrade pro Euro und gleichwertige günstigere Teile, per Klick übernehmbar.
+  - **Sparen & Upgrade:** Kurzfassung mit Sprung zum gleichnamigen Reiter; dort stehen alle Tipps an einer Stelle.
 - **Kopfleiste**, die beim Scrollen oben bleibt: Gesamtpreis mit Budgetbalken, Bildrate gegen Ziel, Grafikkarte/Prozessor, Strom und Netzteil-Last, Lautstärke und Prüfstatus. Ein Klick springt in die passende Ansicht.
 - **Konkrete Grafikkarten:** 80 Partnerkarten (z. B. MSI Gaming Trio, Gigabyte Windforce SFF, Sapphire Nitro+, PowerColor Reaper) mit eigenem Preis, Länge, Slot-Höhe und Kühler-Lautstärke. Der Chip-Eintrag bleibt als „Modell offen“ wählbar; „Modell wählen“ zeigt die passenden Karten. Bei hohem Leise-Wunsch nimmt die Automatik bis 10 % Aufpreis für einen leiseren Kühler in Kauf.
 - **Steckbrief** an jedem Bauteil (aufklappbar): alle technischen Daten, Stärken, Schwächen, Hinweise und Preisstand.
-- **Reiter „Übersicht“:** Kennzahlen, Schema des PCs (inkl. Radiator-Position), gesammelte Stärken und Schwachstellen, Upgrade-Pfad nach Nutzen pro Euro, Teileliste mit Preisstand.
+- **Reiter „Übersicht“:** Kennzahlen, Schema des PCs (inkl. Radiator-Position), gesammelte Stärken und Schwachstellen, Kaufstatus, Einkauf, Teileliste mit Preisstand.
 - **Reiter „Vergleich“:** alle Teile einer Kategorie als sortierbare Tabelle mit Bestwerten, Passt-Prüfung und Übernahme per Klick; Preis-Leistungs-Diagramm für Grafikkarten, Prozessoren, RAM und SSDs.
   Bis zu drei Teile ankreuzen und Seite an Seite vergleichen (Bestwerte grün, Passt-Prüfung, Übernehmen).
   Filter nach Preisspanne, Hersteller (bei Grafikkarten auch Chip) und Suchbegriff; Spalte „P/L“ (100 = bestes passendes Teil) mit Markierung von Preis-Leistungs-Sieger und -Tipps sowie Kacheln „Stärkste“, „Günstigste“ und „Leiseste starke Karte“.
@@ -129,9 +129,8 @@ Interaktiver PC-Konfigurator: Du wählst die Teile, die dir wichtig sind, und di
 - **Detailvergleich mit einem Fertig-PC:** Zeile anklicken oder auswählen; Bauteil für Bauteil mit Preis, FPS, Prozessor, RAM, SSD, Mainboard, Netzteil, Kühlung, Garantie und Aufbau, dazu Ersparnis bzw. Mehrpreis.
 - **Preis gegen Leistung:** ein Diagramm mit deinem PC, allen Fertig-PCs und Laptops sowie der Grenze „meiste FPS je Preis“.
 - **Ranking aller Systeme:** Punkte aus Leistung, Preis-Leistung, Multi-Core, Ausstattung und Aufrüstbarkeit, gewichtet nach dem Gaming/Kreativ-Regler. und **gegen Laptops** (11 Geräte vom Lenovo LOQ 15 bis zum ROG Strix Scar 18 und MacBook Pro), jeweils mit Preis je FPS und Filter „ähnliche Leistung“, „günstiger als deiner“, „alle“. Windows wird mit dem echten Preis der System-Builder-Lizenz eingerechnet, sofern kein Betriebssystem gewählt ist.
-- **Sparen ohne Nachteile:** gleichwertige, günstigere Teile mit Ersparnis, nur ohne Konflikte.
 - **Preisentwicklung:** Preisindex seit 2024 für RAM, SSD, Grafikkarte und Prozessor, Tabelle „damals – heute“ und Kauftipp.
-- Bildrate je Auflösung, Kostenverteilung, Upgrade-Stufen und Strom.
+- Bildrate je Auflösung, Kostenverteilung und Strom.
 - Reihenfolge: Wichtigstes zuerst; jeder Abschnitt lässt sich einklappen, der Zustand wird gemerkt.
 
 ## Plattform, Löschen, Daten und Fakten
@@ -150,6 +149,16 @@ Jedes gewählte Teil zeigt eine bessere und eine günstigere Alternative mit Pre
 
 Tests dazu: `node pc-konfigurator/tests/alternativen.js`.
 
+## Einstieg, Kaufstatus, eigene Spiele, Preisverlauf
+- **In drei Fragen zum PC:** Zweck, Monitor, Budget. Behaltene Teile werden auf Wunsch neu gewählt, gekaufte nie; danach „Rückgängig“.
+- **Kaufstatus:** Jedes Teil steht auf geplant, bestellt, geliefert oder eingebaut. In der Übersicht kommen gezahlter Preis, Shop, Bestell- und Lieferdatum, Rückgabefrist und Garantie dazu, oben die Summen und das Restbudget. Gekaufte Teile bleiben fest, zählen mit dem gezahlten Preis und bekommen keine Tauschvorschläge. Der Prüfstand meldet auslaufende Rückgabefristen und Preisrutsche innerhalb der Frist. Die Angaben bleiben im Browser und stehen nicht im geteilten Link.
+- **Deine Spiele:** Auswahl aus den 12 Spielen, auf Wunsch dreifach gewichtet. Bildraten, Automatik und der Vergleich mit Fertig-PCs, Laptops und Konsolen rechnen dann damit.
+- **Leistungswerte:** Grafikkarten- und Prozessor-Index, Auflösungsfaktoren und sechs Spiele (mit ✓) sind an die Tests von [ComputerBase (Grafikkarten 2026)](https://www.computerbase.de/artikel/grafikkarten/nvidia-geforce-amd-radeon-benchmark-test-2026.97097/), die [ComputerBase-Prozessor-Rangliste](https://www.computerbase.de/artikel/prozessoren/rangliste.89909/) und die [Rangliste von Tom's Hardware](https://www.tomshardware.com/reviews/gpu-hierarchy,4388.html) angeglichen. Nicht getestete Modelle sind abgeleitet.
+- **Preisverlauf** im Steckbrief. „Jetzt günstig“ oder „gerade teurer“ erscheint erst ab vier Abfragetagen über mindestens 14 Tage. Die Novemberpreise stammen aus einer anderen Quelle und zählen dafür nicht.
+- **Stromstecker:** Zahl der PCIe-Stecker an Netzteil und Grafikkarte laut Datenblatt.
+
+Tests dazu: `node pc-konfigurator/tests/kauf-spiele-einstieg.js`.
+
 ## Preise
 Stand 27.12.2026, 461 Teile, 389 mit geprüftem Preis. Es zählen nur geprüfte Quellen: automatischer Abruf erlaubt, Seite erreichbar, Modell über Artikel- oder Herstellernummer bestätigt.
 - **Preis geprüft:** echtes Angebot vom 27.12.2026 ohne Versand, aus hardwaredealz.com, Alternate, Office-Partner oder Reichelt. Am Teil steht, woher der Preis kommt.
@@ -161,7 +170,9 @@ Ist ein Teil bei Alternate sofort lieferbar und billiger, gilt dieser Preis als 
 
 Tests dazu: `node pc-konfigurator/tests/preise-vergleich.js`.
 
-**Preise neu abfragen:** `python3 pc-konfigurator/preise/abfrage.py` holt für alle Einträge in `preise/quellen.json` (Teil → hardwaredealz-Produkt) das günstigste Angebot, etwa eine Seite pro Sekunde, und gibt Teil, Preis und Shop aus. `preise/haendler.py "Suchbegriff"` zeigt Angebote von Office-Partner und Reichelt mit Herstellernummer und Lagerstand.
+**Preise erneuern:** `python3 pc-konfigurator/preise/aktualisieren.py` fragt alle Quellen ab und zeigt einen Bericht; mit `--schreiben` trägt es unauffällige Preise ein und schreibt den Verlauf fort. Sprünge über 20 % (bei nur einem Angebot 12 %) legt es vor, statt sie einzutragen; geprüfte übernimmt `--annehmen id,id`. Dauert wegen der Pausen rund 20 Minuten.
+
+**Einzelne Preise ansehen:** `python3 pc-konfigurator/preise/abfrage.py` holt für alle Einträge in `preise/quellen.json` (Teil → hardwaredealz-Produkt) das günstigste Angebot, etwa eine Seite pro Sekunde, und gibt Teil, Preis und Shop aus. `preise/haendler.py "Suchbegriff"` zeigt Angebote von Office-Partner und Reichelt mit Herstellernummer und Lagerstand.
 
 RAM und SSDs sind seit
 Ende 2025 wegen knapper Speicherproduktion deutlich teurer und schwanken stark. Vor dem Kauf aktuelle Preise prüfen.

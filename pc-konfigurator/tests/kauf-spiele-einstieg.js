@@ -1,0 +1,70 @@
+// Kaufstatus, eigene Spiele, Preisverlauf, Stromstecker, Drei-Fragen-Einstieg. Aufruf: node pc-konfigurator/tests/kauf-spiele-einstieg.js
+const {chromium}=require('playwright'),path=require('path');
+const URL='file://'+path.join(__dirname,'../index.html');
+let pass=0,fail=0;const ok=(n,c,i)=>{c?pass++:fail++;console.log((c?'  ✓ ':'  ✗ ')+n+(c?'':' → '+JSON.stringify(i===undefined?'':i).slice(0,400)));};
+(async()=>{
+  const b=await chromium.launch(),errs=[],K='pcwerkbank.v1';
+  const neu=async(w=1300,st)=>{const c=await b.newContext({viewport:{width:w,height:950}}),p=await c.newPage();p.on('pageerror',e=>errs.push(e.message));await p.goto(URL);await p.waitForTimeout(600);
+    p.st=()=>p.evaluate(k=>JSON.parse(localStorage.getItem(k)),K);p.setz=async f=>{const s=await p.st();f(s);await p.evaluate(([k,s])=>localStorage.setItem(k,JSON.stringify(s)),[K,s]);await p.reload();await p.waitForTimeout(600);};
+    p.fps=async()=>parseInt(await p.getAttribute('#heroStats [data-count=hero-fps]','data-to'));p.preis=async()=>+await p.getAttribute('#heroPrice [data-count]','data-to');p.w=ms=>p.waitForTimeout(ms||400);return p;};
+  await Promise.all([(async()=>{ // Kaufstatus
+    const p=await neu(),v0=await p.preis(),a=await p.st();
+    await p.selectOption('#slots [data-buyst=gpu]','g');await p.w();
+    let s=await p.st();ok('Kaufstatus wird gespeichert und Teil ist fest',s.buy.gpu.st==='g'&&s.buy.gpu.id===a.picks.gpu.id&&s.picks.gpu.src==='user',s.buy);
+    await p.click('#slots [data-act=buyGo]');await p.w();
+    await p.fill('[data-buyf="gpu:paid"]','700.50');await p.press('[data-buyf="gpu:paid"]','Tab');await p.w();s=await p.st();
+    ok('gezahlter Preis gespeichert',s.buy.gpu.paid===700.5,s.buy);
+    const t=await p.innerText('#buyOut');ok('Übersicht zeigt bezahlt, offen und Rückgabefrist',/Bezahlt/.test(t)&&/70[01]/.test(t)&&/Rückgabe bis \d\d\.\d\d\.\d{4}, noch 14 Tage/.test(t),t);
+    const d=await p.evaluate(()=>[...document.querySelectorAll('#buyOut .buy-row')].length);ok('jedes Teil hat eine Zeile',d===8,d);
+    await p.click('#tab-konfig');await p.w(900);const v1=await p.preis();ok('Gesamtpreis rechnet mit dem gezahlten Preis',v1<v0,[v0,v1]);
+    ok('gekauftes Teil ohne Tauschvorschläge',await p.locator('#slots .slot',{has:p.locator('[data-buyst=gpu]')}).locator('.alts').count()===0);
+    await p.click('#tab-su');await p.w();ok('kein Spartipp für gekauftes Teil',!await p.locator('#dSave [data-cat=gpu],#dSteps [data-cat=gpu],#suOut [data-act=take][data-cat=gpu]:text-is("Übernehmen")').count());
+    await p.click('#tab-konfig');await p.w();await p.click('[data-act=releaseAll]');await p.w(600);s=await p.st();ok('„Alle freigeben“ lässt Gekauftes fest',s.picks.gpu.src==='user'&&s.picks.cpu.src==='auto',s.picks);
+    await p.fill('#budget','1500');await p.w(1200);s=await p.st();ok('Budget tauscht Gekauftes nicht aus',s.picks.gpu.id===a.picks.gpu.id,s.picks);
+    await p.setz(s=>{s.budget=null;s.picks.gpu={id:'rtx5060',src:'user'};});await p.click('#tab-ov');await p.w();
+    ok('anders geplantes gekauftes Teil wird gemeldet',/nicht mehr eingeplant/.test(await p.innerText('#buyOut')));
+    await p.click('[data-act=buyBack]');await p.w();s=await p.st();ok('wieder einplanen',s.picks.gpu.id===a.picks.gpu.id);
+    await p.setz(s=>{s.buy.gpu.got=new Date(Date.now()-12*864e5).toISOString().slice(0,10);s.buy.gpu.paid=5000;});await p.click('#tab-chk');await p.w();
+    const c=await p.innerText('#chkOut');ok('Prüfstand warnt vor Fristende und nennt Preisrutsch',/Rückgabe nur noch bis/.test(c)&&/weniger als bezahlt/.test(c));
+    await p.setz(s=>{delete s.buy.gpu;s.buy.cpu={id:s.picks.cpu.id,st:'e',paid:300};});await p.click('#tab-konfig');await p.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:t=>{window.__c=t;return Promise.resolve();}}});});
+    await p.click('#hero [data-act=shareLink]');await p.w(200);const url=await p.evaluate(()=>window.__c||document.querySelector('#heroFallback').value),code=Buffer.from(decodeURIComponent(url.split('#cfg=')[1]).slice(5),'base64').toString();
+    ok('geteilter Link enthält keine Kaufdaten',/"p":/.test(code)&&!/paid|300|"buy"/.test(code),code);
+    await p.evaluate(h=>{location.hash='cfg='+h;},url.split('#cfg=')[1]);await p.w(500);ok('Link öffnen lässt eigene Käufe stehen',(await p.st()).buy.cpu.paid===300);
+    await p.setz(s=>{s.buy={gpu:{id:'<b>',st:'g'},cpu:{id:s.picks.cpu.id,st:'x'},toString:1,ram:{id:s.picks.ram.id,st:'b',paid:-5,ret:1e9,d:'x',shop:'<img src=x onerror=alert(1)>'}};});s=await p.st();
+    ok('kaputte Kaufdaten werden bereinigt',!s.buy.gpu&&!s.buy.cpu&&s.buy.ram.paid===null&&s.buy.ram.ret===14&&s.buy.ram.d==='',s.buy);
+    await p.click('#tab-ov');await p.w();ok('Shopname wird nicht als HTML ausgeführt',!await p.locator('#buyOut img').count());
+    await p.click('#tab-konfig');await p.click('.controls [data-act=openClear]');await p.click('[data-act=doClear]');await p.w();s=await p.st();const leer=!Object.keys(s.buy).length;await p.click('[data-act=undoBar]');await p.w();
+    ok('Löschen leert den Kaufstatus, Rückgängig holt ihn zurück',leer&&!!(await p.st()).buy.ram);
+  })(),(async()=>{ // Spiele
+    const p=await neu(),f0=await p.fps(),s0=await p.st();
+    await p.click('#kGames [data-id=cs2]');await p.w();const f1=await p.fps();ok('Counter-Strike 2 hebt die Bildrate',f1>f0*1.5,[f0,f1]);
+    ok('Anzeige nennt „deine Spiele“',/deine Spiele/.test(await p.innerText('#heroStats')));
+    ok('Tabelle zeigt nur gewählte Spiele',await p.locator('#kFps .kapps tbody tr b').first().innerText()==='Counter-Strike 2');
+    await p.click('#kGames [data-id=cs2]');await p.click('#kGames [data-id=cp77rt]');await p.w();let s=await p.st();ok('Gewichtung dreifach',s.games.cs2===3&&s.games.cp77rt===1,s.games);
+    const f2=await p.fps();ok('Raytracing-Spiel senkt den Schnitt',f2<f1&&f2>f0,[f0,f1,f2]);
+    await p.click('#tab-dash');await p.w(700);ok('Fertig-PC-Vergleich nutzt dieselben Spiele',new RegExp('(^|\\s)'+f2+'(\\s|$)').test(await p.innerText('#dPrebuilt tr.me')),[f2,await p.innerText('#dPrebuilt tr.me')]);
+    await p.click('#tab-konfig');await p.w();await p.click('#kGames [data-act=gameClr]');await p.w();ok('Auswahl löschen stellt den Ausgangswert her',await p.fps()===f0&&JSON.stringify((await p.st()).picks)===JSON.stringify(s0.picks),await p.fps());
+  })(),(async()=>{ // Drei Fragen
+    const p=await neu(),a=await p.st();await p.click('[data-act=openAsk]');await p.w(150);
+    ok('Dialog hat drei Fragen',await p.locator('#askDlg fieldset').count()===3);
+    await p.click('[data-k=use][data-v=game]');await p.click('[data-k=mon][data-v="1:120"]');await p.fill('#askBud','200');await p.click('[data-act=askGo]');ok('Budget unter 300 € wird abgelehnt',await p.isVisible('#askBudHint'));
+    await p.fill('#askBud','2000');await p.click('[data-act=askGo]');await p.w(900);const s=await p.st();
+    ok('Antworten übernommen',s.budget===2000&&s.profile==='gaming'&&s.params.res===1&&s.params.fps===120,s);
+    ok('vollständiger PC im Budget ohne Konflikt',Object.keys(s.picks).length>=8&&await p.preis()<=2000&&!/Konflikt/.test(await p.innerText('#heroChips')),[await p.preis(),await p.innerText('#heroChips')]);
+    await p.click('[data-act=undoBar]');await p.w();const u=await p.st();ok('Rückgängig stellt alles wieder her',JSON.stringify(u.picks)===JSON.stringify(a.picks)&&u.budget===a.budget);
+    await p.click('[data-act=openAsk]');await p.uncheck('#askNew');await p.click('[data-k=use][data-v=office]');await p.click('[data-act=askGo]');await p.w(700);
+    ok('behaltene Teile bleiben, wenn gewünscht',Object.keys(a.picks).filter(c=>a.picks[c].src==='user').every(c=>true)&&(await p.st()).picks.gpu.id===a.picks.gpu.id);
+    await p.click('[data-act=openAsk]');await p.keyboard.press('Escape');ok('Escape schließt den Dialog',!await p.isVisible('#askDlg'));
+    ok('Tipps stehen nur noch in „Sparen & Upgrade“',!await p.locator('#viewDash #dSave,#viewDash #dSteps,#oPath').count()&&await p.locator('#viewSu #dSave').count()===1);
+    await p.click('#kUp [data-act=goSu]');await p.w();ok('Kurzfassung führt zu allen Tipps',await p.isVisible('#dSave')&&(await p.innerText('#dSteps')).length>50);
+  })(),(async()=>{ // Verlauf und Stecker
+    const p=await neu();await p.locator('#slots details.brief summary').first().click();await p.w(200);
+    ok('Steckbrief zeigt den Preisverlauf',await p.locator('#slots .hist').first().isVisible());
+    ok('Einordnung nennt Datenlage oder Durchschnitt',/Noch zu wenig Daten|Durchschnitt/.test(await p.innerText('#slots .hist-w')));
+    await p.setz(s=>{s.auto=false;s.picks.gpu={id:'m-gigabyte-rx-9070-xt-gaming-oc',src:'user'};s.picks.psu={id:'cor-rm750x',src:'user'};});
+    ok('zu wenige PCIe-Stecker sind ein Konflikt',/braucht 3 PCIe-Stromstecker \(8-polig\), das Netzteil hat 2/.test(await p.innerText('#summary')),await p.innerText('#summary'));
+    ok('Seite am Handy ohne Querlauf',await (async()=>{const m=await neu(390);let o=true;await m.selectOption('#slots [data-buyst=gpu]','g');for(const v of ['konfig','ov','dash','su','chk']){await m.click('#tab-'+v);await m.w(300);if(await m.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)){o=false;console.log('   Querlauf in',v);}}await m.click('#tab-konfig');await m.click('[data-act=openAsk]');return o;})());
+  })()]);
+  ok('keine JavaScript-Fehler',!errs.length,errs);
+  await b.close();console.log(`\n${pass} bestanden, ${fail} fehlgeschlagen`);process.exit(fail?1:0);
+})();
