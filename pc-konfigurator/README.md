@@ -160,7 +160,7 @@ Tests dazu: `node pc-konfigurator/tests/alternativen.js`.
 Tests dazu: `node pc-konfigurator/tests/kauf-spiele-einstieg.js`.
 
 ## Preise
-Stand 29.12.2026, 461 Teile, 380 mit geprüftem Preis. Es zählen nur geprüfte Quellen: automatischer Abruf erlaubt, Seite erreichbar, Modell über Artikel- oder Herstellernummer bestätigt.
+Stand 29.12.2026, 461 Teile, 384 mit geprüftem Preis. Es zählen nur geprüfte Quellen: automatischer Abruf erlaubt, Seite erreichbar, Modell über Artikel- oder Herstellernummer bestätigt.
 - **Preis geprüft:** echtes Angebot vom 29.12.2026 ohne Versand, aus hardwaredealz.com, Alternate, Office-Partner oder Reichelt. Am Teil steht, woher der Preis kommt.
 - **Nicht bestätigt:** in keiner dieser Quellen lieferbar. Der Preis ist eine Hochrechnung vom November oder der letzte geprüfte Preis. Die Automatik meidet solche Teile, solange es ein vergleichbares geprüftes gibt.
 
